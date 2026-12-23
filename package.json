@@ -20,8 +20,14 @@
     "src",
     "test/examples.ts",
     "ARCHITECTURE.md",
-    "SECURITY.md",
-    "FORMAT.md"
+    "AUDITOR-GUIDE.md",
+    "COMPATIBILITY.md",
+    "CONTRIBUTING.md",
+    "DEVELOPER.md",
+    "FORMAT.md",
+    "RELEASING.md",
+    "REVIEW-WORKSHEET.md",
+    "SECURITY.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",

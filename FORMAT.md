@@ -1,6 +1,6 @@
 # Storage formats
 
-The format version lives in the data. Package versions are independent. Reads leave stored bytes unchanged.
+The format version lives in the data. Package versions are independent. Reads leave stored bytes unchanged. For rollout decisions use the [compatibility matrix](COMPATIBILITY.md). For the exact code and its test evidence use the [auditor guide](AUDITOR-GUIDE.md#trace-the-decisions).
 
 ## AWS messages
 
@@ -55,3 +55,26 @@ JSON.stringify([domain.toLowerCase() + '-cloud-part-v1', id, generation, size, c
 A record revision uses `AF1:<nonce>:<payload>`. The nonce is a fresh base64 32-byte value. The payload is a base64 typed AWS text message with the header transform. Metadata holds `kekv = 2` and the record seed. New seeds are 48 random bytes. The mask is 48 bytes from HKDF-SHA-256 with the returned factor as input, the decoded seed as salt and UTF-8 `<domain>:archive-mask:v1:0` as info.
 
 Each new revision gets a fresh nonce. Persist the ciphertext and returned encrypted metadata together. Reads of `AF1` require the factor for that nonce. Unprefixed records can contain an ordinary message or a fixed-mask header. When a seed is present, version 2 selects the fixed-mask candidate first. Both candidates require AWS authentication and the applicable text context. A read never converts the stored revision.
+
+## Encoding and storage checklist
+
+| Field | Representation | Source of the expected value |
+| --- | --- | --- |
+| `domain` | Nonempty well-formed string | Service configuration. Retain case except for the explicitly lowercased positional label. |
+| Object ID and factory key name | Nonempty well-formed string of at most 512 JavaScript UTF-16 code units | Authorized host selection |
+| `spaceID` in typed metadata and records | Decimal string | `String(options.spaceId)` for a non-negative safe integer |
+| Part index | Zero-based integer. The indexed transform represents it in four bytes, big-endian. | Writer progress or original index requested by the host |
+| `partSizes` | Ordered list of ciphertext byte lengths | Writer manifest. The host stores the list separately from the sealed metadata. |
+| Factor response and request nonce | Canonical padded base64 of 32 bytes | Authorized provider and profile-specific request |
+| `pinRevision` | Optional string supplied to the provider | Selected host revision. The storage protocol defines its meaning. |
+
+The file size must be a non-negative safe integer no greater than 2³² parts of 10 MiB. The host should impose its own operational limits. The index representation determines this bound. Actual memory, storage and throughput limits depend on the deployment.
+
+## Reader decisions
+
+1. Obtain the trusted identity, ring and selected revision from the host. Authenticate the sealed metadata when the operation requires it.
+2. Select the file or record profile using that metadata and, for records, the body prefix. The presence of `AF1:` commits the reader to nonce parsing and the provider path.
+3. Use the required representation for the selected profile. The browser SDK authenticates the message. The codec checks the requested context before returning plaintext.
+4. For file reads, verify the presence or absence of the positional field and the exact expected plaintext length. Release only the requested complete part. The host performs slicing and publication.
+
+For an unprefixed record with a seed, the second candidate is available after a data or SDK failure in the first candidate. A typed identity mismatch or a closed scope ends that read. No read operation commits a format conversion.

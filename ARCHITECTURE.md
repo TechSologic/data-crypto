@@ -4,23 +4,27 @@ A host creates one service for an authorized keyring, storage domain and space. 
 
 ## Components
 
-```text
-Host crypto component                    Host storage and transfer code
-     | chooses scope and key                ^       |
-     v                                      |       | selected ciphertext
-createDataCrypto or bindKeyring              |       |
-     |                                      |       |
-     v                                      |       v
-DataCrypto  <-------->  file handles, revision pairs and sealed metadata
-     |
-     +-- codec -------------------> AWS Encryption SDK and one raw AES keyring
-     +-- metadata ----------------> object identity and application fields
-     +-- records -----------------> record body and metadata pair
-     +-- files -------------------> file geometry and part order
-            records and files
-                    |
-                    +-- header ---> factor callback and Web Crypto
+```mermaid
+flowchart TD
+  H["Host crypto component"] -->|Authorized key and scope| D["DataCrypto"]
+  H -->|Select or commit a revision| S["Host storage"]
+  D -->|Text and binary| C["Codec"]
+  D --> M["Metadata"]
+  D --> R["Records"]
+  D --> F["File handles"]
+  F --> M
+  R --> M
+  M --> C
+  F --> C
+  R --> C
+  C --> K["AWS SDK and bound keyring"]
+  F --> B["Storage header handling"]
+  R --> B
+  B -->|When required| P["Host factor provider"]
+  B --> W["Web Crypto"]
 ```
+
+The arrows show who calls whom. The host passes ciphertext to storage. The library calls only the supplied provider when a format needs a factor. Its return values contain no storage operation or commit instruction.
 
 | Boundary | Responsibility | Source |
 | --- | --- | --- |
@@ -35,6 +39,31 @@ DataCrypto  <-------->  file handles, revision pairs and sealed metadata
 
 The [public types](src/types.ts) use browser primitives. Only the optional `/aws` entry point asks the host for an SDK keyring. A page and a worker each bind their own service in the realm that owns the ring.
 
+## Key ownership
+
+There are two entry paths to the same object. The host selects the path and the ring before starting work. The library never changes rings inside a service.
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Data Crypto
+  participant K as SDK keyring
+  alt Host supplies key material
+    H->>D: createDataCrypto(options, source)
+    D->>D: Check name and key form
+    D->>K: Create ring with authorized handle
+  else Host owns an SDK ring
+    H->>D: bindKeyring(options, ring)
+    D->>D: Check ring class in this realm
+  end
+  D->>D: Capture options and subscribe to lifetime
+  D-->>H: Result containing the service
+  H->>D: Close or abort the scope
+  D->>D: Release ring reference and close handles
+```
+
+A byte-array input is copied for import. The caller owns the original bytes. A supplied `CryptoKey` must be non-extractable and usable for both AES-GCM operations. The adapter for an existing ring checks the SDK class. The host remains responsible for the material and authorization of that ring. See [key and data boundaries](SECURITY.md#key-and-data-boundaries).
+
 ## What crosses the boundary
 
 The host supplies an object identity from its selected route. For a file it also supplies the exact plaintext size. The package constructs the file and record contexts. Callers supplying their own text context must use the same public fields on both sides. Context fields are visible in the AWS message.
@@ -45,15 +74,93 @@ The host persists encrypted bytes and their matching sealed metadata. The metada
 
 ## File lifecycle
 
+### Writing and publishing
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Writer
+  participant P as Provider
+  participant S as Storage
+  H->>D: beginFile with reserved ID and size
+  D->>D: Snapshot metadata and prepare file state
+  D->>P: File request and cancellation signal
+  P-->>D: Authorized factor
+  D-->>H: Writer ready
+  loop Each complete plaintext part in order
+    H->>D: encryptNext(bytes)
+    D-->>H: Index and ciphertext
+    H->>S: Stage those exact bytes
+    S-->>H: Storage receipt
+  end
+  H->>D: finish()
+  D-->>H: Sealed metadata and ordered sizes
+  H->>H: Recheck access and revision
+  H->>S: Publish the staged revision
+```
+
 1. Reserve an ID, storage type and size. The writer snapshots the supplied metadata and prepares its file state. A factored file uses one callback per opened writer or reader.
 2. Supply complete plaintext parts in order. Only one write can be in flight. The writer advances after successful encryption. Stage each returned part at its zero-based index.
 3. Retry a failed storage request with the returned bytes. If those bytes were lost, abandon the upload and start another writer. The package cannot reconcile remote parts or resume a process after restart.
 4. Finish after the exact declared size. A successful finish returns ordered ciphertext lengths and sealed metadata. Once sealing begins the writer closes even if sealing fails. A premature finish returns `invalid-state` and leaves the writer available.
 5. Confirm the selected revision and current authorization before publishing the manifest. Discard abandoned staged bytes according to the host's storage rules.
 
+### Reading a range
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Reader
+  participant P as Provider
+  participant S as Storage
+  H->>S: Select revision and retrieve manifest
+  S-->>H: Sealed metadata and part sizes
+  H->>D: openFile with trusted identity and size
+  D->>D: Authenticate metadata and check geometry
+  opt File profile requires a factor
+    D->>P: Request for this file and revision pin
+    P-->>D: Authorized factor
+  end
+  D-->>H: Reader ready
+  H->>S: Fetch complete part at original index
+  S-->>H: Ciphertext
+  H->>D: decryptPart(index, bytes)
+  D->>D: Verify SDK message, context and length
+  D-->>H: Authenticated part or failure
+  H->>H: On success, recheck access and slice
+  H->>D: close()
+```
+
 A reader checks the sealed metadata against the selected identity. It can open parts in any order. Provide an entire encrypted part with its original index and slice the verified plaintext afterward. The package keeps the input buffer intact. The host controls ranges, caching, parallelism and any outer container.
 
 ## Record lifecycle
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant D as Data Crypto
+  participant P as Provider
+  participant S as Storage
+  alt New record
+    H->>D: createRecord with a reserved ID
+    D->>D: Snapshot fields and create a seed
+  else Existing record
+    H->>D: encryptRecord with sealed metadata
+    D->>D: Authenticate metadata and select seed
+  end
+  D->>D: Prepare a fresh nonce and seal text
+  D->>P: Request for this record and nonce
+  P-->>D: Authorized factor
+  D-->>H: AF1 body and matching sealed metadata
+  H->>S: Commit pair if revision is still current
+  alt Commit accepted
+    S-->>H: Committed revision
+    H->>H: Update cache for that revision
+  else Conflict
+    S-->>H: Current revision changed
+    H->>H: Discard pending result and resolve conflict
+  end
+```
 
 Use `createRecord` once for a newly reserved ID. Use `encryptRecord` with the selected sealed metadata for edits. The first operation creates the storage state. Each revision receives a fresh nonce. If metadata is already current, an edit returns the same encrypted metadata. Publish both returned fields as one logical revision. Resolve concurrent writes with a host revision check.
 
@@ -64,3 +171,15 @@ Use `createRecord` once for a newly reserved ID. Use `encryptRecord` with the se
 A service ends when its owner calls `close()` or aborts the scope signal. An operation signal ends only that operation and any file handle it created. Closing a file handle leaves the service usable. A provider waiting on a remote service may still finish after cancellation. The package releases the waiting caller and discards late responses. SDK work that has already started can finish internally.
 
 Abort the old scope when replacing a keyring or changing authorization. Recheck access before consuming cached plaintext or publishing a completed asynchronous result. See [failure handling](SECURITY.md#failure-handling) and [the storage format](FORMAT.md) for the exact compatibility contract.
+
+## Cancellation decisions
+
+| Event | Package behavior | Host action |
+| --- | --- | --- |
+| Keyring lifetime ends | Service closes. Dependent file handles close and pending provider waits settle as `closed`. | Stop new work, cancel outstanding I/O and retire caches for this scope. |
+| Reference signal aborts | The operation and its file handle end. Other operations remain available. | Abandon this transfer or edit. Start with a fresh signal if authorized. |
+| Reader or writer closes | The handle stops accepting work. The service remains usable. | Dispose of buffers and incomplete staging owned by this transfer. |
+| Provider fails while the scope is active | A thrown or rejected provider error becomes `unavailable`. An invalid encoded response becomes `invalid-data`. | Handle access and transport errors in the provider. Keep its exception out of the public result. |
+| SDK work finishes after cancellation | The result boundary checks lifetime before returning success. | Discard application results that became stale after delivery. |
+
+A file or record reference with its own signal uses `AbortSignal.any` to join that signal with the service lifetime. The host can abort the reference while the provider is still pending, before a reader or writer exists. The provider must observe the signal independently to stop its own work. See [R08](AUDITOR-GUIDE.md#trace-the-decisions).

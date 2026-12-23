@@ -2,11 +2,17 @@
 
 A TypeScript library for browser applications and workers. One `DataCrypto` instance uses one authorized keyring for text, binary objects, mutable records and immutable files. The application controls access, persistence and transport.
 
-- [Architecture](ARCHITECTURE.md) explains the components, data flow and lifetime rules.
-- [Examples](test/examples.ts) show both ways to bind a keyring, stage a file and revise a record.
-- [Public types](src/types.ts) define the service, results and file handles.
-- [Storage formats](FORMAT.md) describes what readers accept and writers produce.
-- [Security and review guide](SECURITY.md) explains key ownership, boundaries and limits.
+## Start here
+
+| Goal | Read first | Keep nearby |
+| --- | --- | --- |
+| Review the package | [Auditor guide](AUDITOR-GUIDE.md) | [Review worksheet](REVIEW-WORKSHEET.md) and [security model](SECURITY.md) |
+| Integrate a page or worker | [Developer guide](DEVELOPER.md) | [Public types](src/types.ts) and [compiled examples](test/examples.ts) |
+| Trace key use and data flow | [Architecture and sequences](ARCHITECTURE.md) | [Storage formats](FORMAT.md) |
+| Qualify existing data | [Compatibility and rollout](COMPATIBILITY.md) | [Format profiles](FORMAT.md#immutable-files) |
+| Change or package the library | [Contributing](CONTRIBUTING.md) | [Release and verification](RELEASING.md) |
+
+The source repository contains the full tests and fixture provenance. The npm package includes the guides, library sources, declarations and typed examples. Use the source archive for the test commands and packaging scripts. The [review map](AUDITOR-GUIDE.md#trace-the-decisions) pairs each decision with the source and relevant test names.
 
 ## Install a local build
 
@@ -92,7 +98,7 @@ async function example(data: DataCrypto, id: string) {
 
 For known legacy records, `allowUnmarked: true` lets the host read metadata that only identifies the domain. Verify the record identity in the host before saving. The next successful `encryptRecord` binds that metadata to the supplied record context. Persist both returned fields together so the new revision opens with the default read settings.
 
-File writes, version 4 file reads and factored records use `options.factor(request, signal)`. Authorize the request against the active scope and selected object, honor cancellation and return a canonical base64 string encoding 32 bytes. The same authorized request must reproduce the same factor on read. Never substitute a local default when the service is unavailable.
+File writes, version 4 file reads and factored records use `options.factor(request, signal)`. Authorize the request against the active scope and selected object, honor cancellation and return a canonical base64 string encoding 32 bytes. The provider must reproduce the factor for an authorized read of the corresponding stored data. Never substitute a local default when the service is unavailable.
 
 ## Build and verify
 
@@ -104,7 +110,7 @@ npm test
 npm run check:package
 ```
 
-The first test run checks the TypeScript contract, stored samples and runtime behavior. The package check builds the tarball under `.release/`, checks its contents and installs it into an isolated consumer. That consumer compiles the examples and public types and repeats the runtime tests against the installed exports.
+The first test run checks the TypeScript contract, stored samples and runtime behavior. The package check builds the tarball under `.release/`, checks its contents and installs it into an isolated consumer. That consumer compiles the examples, the TypeScript snippets in these guides and the public types, then repeats the runtime tests against the installed exports.
 
 Tests use synthetic keys and local providers. Fixed reader samples and their provenance live in `test/fixtures` in the source repository. Keep them unchanged when extending the format. The Node test harness supplies a browser global for the SDK.
 

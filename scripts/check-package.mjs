@@ -16,8 +16,9 @@ assert.equal(pack.name, pkg.name);
 assert.equal(pack.version, pkg.version);
 assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './aws']);
 const files = new Set(pack.files.map(f => f.path));
-const expected = new Set(['package.json', 'LICENSE', 'README.md', 'ARCHITECTURE.md',
-  'FORMAT.md', 'SECURITY.md', 'test/examples.ts']);
+const guides = ['README.md', 'ARCHITECTURE.md', 'AUDITOR-GUIDE.md', 'COMPATIBILITY.md',
+  'CONTRIBUTING.md', 'DEVELOPER.md', 'FORMAT.md', 'RELEASING.md', 'REVIEW-WORKSHEET.md', 'SECURITY.md'];
+const expected = new Set(['package.json', 'LICENSE', 'test/examples.ts', ...guides]);
 for (const source of readdirSync('src')) {
   assert.match(source, /^[a-z]+[.]ts$/);
   expected.add('src/' + source);
@@ -27,6 +28,35 @@ for (const source of readdirSync('src')) {
 assert.deepEqual(files, expected, 'Review missing or unexpected package contents');
 for (const entry of Object.values(pkg.exports)) {
   for (const path of [entry.types, entry.default]) assert.ok(files.has(path.slice(2)), 'Missing ' + path);
+}
+
+// Guides use root-relative file names, simple heading slugs and fenced TypeScript modules.
+function checkGuides(consumer) {
+  const installed = join(consumer, 'node_modules', pkg.name);
+  let snippets = 0;
+  let links = 0;
+  for (const name of guides) {
+    const text = readFileSync(join(installed, name), 'utf8');
+    assert.equal(text, readFileSync(name, 'utf8'), 'Packaged guide differs from source: ' + name);
+    for (const [, block] of text.matchAll(/^```(?:ts|typescript)\r?\n([\s\S]*?)^```\s*$/gm)) {
+      writeFileSync(join(consumer, 'test', 'guide-' + (++snippets) + '.ts'), block);
+    }
+    for (const [, href] of text.matchAll(/\[[^\]\n]+\]\(([^)\s]+)\)/g)) {
+      if (/^https?:/.test(href)) continue;
+      const [path, fragment] = href.split('#');
+      const target = path || name;
+      assert.ok(files.has(target), name + ' points outside the package: ' + href);
+      if (fragment) {
+        const doc = readFileSync(join(installed, target), 'utf8');
+        const ids = Array.from(doc.matchAll(/^#{1,6} +(.+)$/gm),
+          ([, title]) => title.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-'));
+        assert.ok(ids.includes(fragment), name + ' points to a missing heading: ' + href);
+      }
+      links++;
+    }
+  }
+  assert.ok(snippets > 0 && links > 0, 'No examples or links found in the guides');
+  console.log('Checked', guides.length, 'guides and', links, 'local links. Compiling', snippets, 'examples.');
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'data-crypto-consumer-'));
@@ -41,6 +71,7 @@ try {
   cpSync('test', join(dir, 'test'), { recursive: true });
   cpSync('tsconfig.json', join(dir, 'tsconfig.json'));
   run(npm, 'install', '--ignore-scripts', '--no-audit', '--no-fund', '--prefer-offline');
+  checkGuides(dir);
   run('node_modules/typescript/bin/tsc', '-p', 'test/tsconfig.json');
   run('--test', ...readdirSync('test').filter(n => n.endsWith('.test.mjs')).map(n => 'test/' + n));
   console.log('Verified', pack.filename, pack.integrity);
