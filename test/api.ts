@@ -1,4 +1,6 @@
-import type { DataCrypto, FileReader, FileWriter, FileRef } from '@techsologic/data-crypto';
+import type { DataCrypto, DataOptions, FileReader, FileWriter, FileRef, NewRecordRef, RecordRef } from '@techsologic/data-crypto';
+import { bindKeyring } from '@techsologic/data-crypto/aws';
+
 declare const data: DataCrypto;
 declare const reader: FileReader;
 declare const writer: FileWriter;
@@ -34,3 +36,25 @@ async function checkResults() {
   // @ts-expect-error Completed part lengths are immutable.
   end.value.partSizes.push(4);
 }
+
+declare const options: DataOptions;
+declare const ring: Parameters<typeof bindKeyring>[1];
+declare const existing: RecordRef;
+declare const fresh: NewRecordRef;
+declare const signal: AbortSignal;
+
+bindKeyring(options, ring);
+data.createRecord({ id: 'entry', signal }, 'body', { title: 'A' });
+data.readMetadata(ref, 'sealed');
+data.updateMetadata({ id: 'note', type: 'Records' }, 'sealed', { title: 'B' });
+data.openFile({ ...ref, signal }, 'sealed');
+// @ts-expect-error A new record has no stored metadata.
+data.createRecord(existing, 'body');
+// @ts-expect-error Saving an existing record requires its sealed metadata.
+data.encryptRecord(fresh, 'body');
+// @ts-expect-error A metadata operation requires an object type.
+data.readMetadata({ id: 'note' }, 'sealed');
+// @ts-expect-error Messages have a different owner.
+data.updateMetadata({ id: 'one', type: 'Msg' }, 'sealed', {});
+// @ts-expect-error Cancellation is a host signal.
+data.beginFile({ ...ref, signal: true });

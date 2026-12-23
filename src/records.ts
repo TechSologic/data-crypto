@@ -1,24 +1,34 @@
 import type { Codec } from './codec.js';
-import type { RecordRef, RecordRevision } from './types.js';
+import { metadataContext, snapshot } from './metadata.js';
+import type { Metadata, NewRecordRef, RecordRef, RecordRevision } from './types.js';
 import { check, decode, encode, FailureCode, identifier, utf8 } from './internal.js';
 import { authorize, transformHeader } from './header.js';
 
-async function record(codec: Codec, ref: RecordRef, allowUnmarked: boolean) {
+async function record(codec: Codec, ref: RecordRef | NewRecordRef, signal: AbortSignal,
+  allowUnmarked: boolean, initial?: Metadata) {
   const id = identifier(ref.id);
   const { encryptedMetadata, pinRevision } = ref;
   check(pinRevision === undefined || typeof pinRevision === 'string');
+  const context = metadataContext(codec, { id, type: 'Records' });
+  const textContext = { ...context, type: 'recordsData' };
   const spaceId = codec.options.spaceId;
-  const fields = { archiveID: id, spaceID: String(spaceId), archiveType: 'Records' };
-  const metadataContext = { ...fields, type: 'archiveMetadata' };
-  const textContext = { ...fields, type: 'recordsData' };
-  const { metadata, text, unmarked } = await codec.openMetadata(encryptedMetadata, metadataContext, allowUnmarked);
+  let stored;
+  if (initial !== undefined) {
+    check(!('encryptedMetadata' in ref));
+    stored = { metadata: snapshot(initial), text: '', unmarked: false };
+  } else {
+    check(typeof encryptedMetadata === 'string');
+    stored = await codec.openMetadata(encryptedMetadata, context, allowUnmarked);
+  }
+  const { metadata, text, unmarked } = stored;
+  check(!signal.aborted, 'closed');
   check(metadata.kek === undefined || (typeof metadata.kek === 'string' && metadata.kek.length > 0));
   check(metadata.kekv === undefined || metadata.kekv === 1 || metadata.kekv === 2);
   const request = { id, spaceId, type: 'Records' as const, ...(pinRevision !== undefined && { pinRevision }) };
 
   async function mask(nonce: string) {
     check(metadata.kek);
-    const raw = await authorize(codec, { ...request, nonce }, codec.signal);
+    const raw = await authorize(codec, { ...request, nonce }, signal);
     let salt: Uint8Array<ArrayBuffer> | undefined;
     try {
       salt = decode(metadata.kek);
@@ -28,7 +38,7 @@ async function record(codec: Codec, ref: RecordRef, allowUnmarked: boolean) {
       return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, 384));
     } finally { raw.fill(0); salt?.fill(0); }
   }
-  return { encryptedMetadata, metadata, metadataText: text, unmarked, textContext, metadataContext, mask };
+  return { encryptedMetadata, metadata, metadataText: text, unmarked, textContext, metadataContext: context, mask };
 }
 
 async function transform(value: string, mask: Uint8Array<ArrayBuffer>) {
@@ -39,9 +49,9 @@ async function transform(value: string, mask: Uint8Array<ArrayBuffer>) {
   } finally { mask.fill(0); }
 }
 
-export async function encryptRecord(codec: Codec, ref: RecordRef, text: string,
-  allowUnmarked: boolean): Promise<RecordRevision> {
-  const state = await record(codec, ref, allowUnmarked);
+export async function encryptRecord(codec: Codec, ref: RecordRef | NewRecordRef, text: string,
+  signal: AbortSignal, allowUnmarked: boolean, initial?: Metadata): Promise<RecordRevision> {
+  const state = await record(codec, ref, signal, allowUnmarked, initial);
   const { metadata } = state;
   const changed = !metadata.kek || metadata.kekv !== 2;
   if (!metadata.kek) {
@@ -53,15 +63,16 @@ export async function encryptRecord(codec: Codec, ref: RecordRef, text: string,
   const value = await codec.seal(text, state.textContext);
   const ciphertext = 'AF1:' + nonce + ':' + await transform(value, await state.mask(nonce));
   let encryptedMetadata = state.encryptedMetadata;
-  if (changed || state.unmarked) {
+  if (encryptedMetadata === undefined || changed || state.unmarked) {
     const json = changed ? JSON.stringify(metadata) : state.metadataText;
     encryptedMetadata = await codec.seal(json, state.metadataContext);
   }
   return { ciphertext, encryptedMetadata };
 }
 
-export async function decryptRecord(codec: Codec, ref: RecordRef, ciphertext: string, allowUnmarked: boolean) {
-  const { metadata, mask, textContext } = await record(codec, ref, allowUnmarked);
+export async function decryptRecord(codec: Codec, ref: RecordRef, ciphertext: string,
+  signal: AbortSignal, allowUnmarked: boolean) {
+  const { metadata, mask, textContext } = await record(codec, ref, signal, allowUnmarked);
   const open = (value: string) => codec.open(value, textContext, allowUnmarked);
   if (ciphertext.startsWith('AF1:')) {
     const nonce = ciphertext.slice(4, 48);

@@ -1,4 +1,5 @@
 import { check, decode, encode, fail, identifier, run, utf8 } from './internal.js';
+import { metadataContext, snapshot } from './metadata.js';
 import type { Codec } from './codec.js';
 import { fileMask, transformHeader } from './header.js';
 import type { Context, FileReader, FileRef, FileWriter } from './types.js';
@@ -13,9 +14,6 @@ function reference(ref: FileRef) {
   check(Number.isSafeInteger(size) && size >= 0 && size <= PART_SIZE * 0x100000000);
   check(pinRevision === undefined || typeof pinRevision === 'string');
   return { id, type, size, ...(pinRevision !== undefined && { pinRevision }) };
-}
-function metadataContext(codec: Codec, ref: FileRef) {
-  return { type: 'archiveMetadata', archiveID: ref.id, spaceID: String(codec.options.spaceId), archiveType: ref.type };
 }
 function count(ref: FileRef) { return Math.max(1, Math.ceil(ref.size / PART_SIZE)); }
 function length(ref: FileRef, index: number) {
@@ -32,19 +30,19 @@ function binding(metadata: Metadata, ref: FileRef) {
   return value.generation;
 }
 
-async function transfer(codec: Codec, ref: FileRef, metadata: Metadata) {
+async function transfer(codec: Codec, ref: FileRef, metadata: Metadata, parent: AbortSignal) {
   const generation = binding(metadata, ref);
   const life = new AbortController();
   const signal = life.signal;
   let mask: Awaited<ReturnType<typeof fileMask>>;
   function close() {
-    codec.signal.removeEventListener('abort', close);
+    parent.removeEventListener('abort', close);
     if (mask?.kind === 'fixed') mask.bytes.fill(0);
     mask = undefined;
     life.abort();
   }
-  check(!codec.signal.aborted, 'closed');
-  codec.signal.addEventListener('abort', close, { once: true });
+  check(!parent.aborted, 'closed');
+  parent.addEventListener('abort', close, { once: true });
   try {
     const { id, type, pinRevision } = ref;
     mask = await fileMask(codec, {
@@ -70,10 +68,10 @@ async function transfer(codec: Codec, ref: FileRef, metadata: Metadata) {
 }
 
 export async function openFile(codec: Codec, input: FileRef, encryptedMetadata: string,
-  allowUnmarked: boolean): Promise<FileReader> {
+  allowUnmarked: boolean, parent: AbortSignal): Promise<FileReader> {
   const ref = reference(input);
   const { metadata } = await codec.openMetadata(encryptedMetadata, metadataContext(codec, ref), allowUnmarked);
-  const state = await transfer(codec, ref, metadata);
+  const state = await transfer(codec, ref, metadata, parent);
   return Object.freeze({
     close: state.close,
     decryptPart(index: number, ciphertext: Uint8Array) {
@@ -93,13 +91,10 @@ export async function openFile(codec: Codec, input: FileRef, encryptedMetadata: 
   });
 }
 
-export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Metadata>): Promise<FileWriter> {
+export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Metadata>,
+  parent: AbortSignal): Promise<FileWriter> {
   const ref = reference(input);
-  check(extra && typeof extra === 'object' && !Array.isArray(extra));
-  check(Object.getPrototypeOf(extra) === Object.prototype || Object.getPrototypeOf(extra) === null);
-  const metadata: Metadata = JSON.parse(JSON.stringify(extra));
-  check(metadata && typeof metadata === 'object' && !Array.isArray(metadata));
-  for (const field of ['kek', 'kekv', 'cloudIntegrity']) check(!(field in metadata));
+  const metadata = snapshot(extra);
   const seed = crypto.getRandomValues(new Uint8Array(48));
   try { metadata.kek = encode(seed); } finally { seed.fill(0); }
   metadata.kekv = 4;
@@ -107,7 +102,7 @@ export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Me
     metadata.cloudIntegrity = { version: 1, generation: encode(crypto.getRandomValues(new Uint8Array(32))),
       size: ref.size, chunkSize: PART_SIZE };
   }
-  const state = await transfer(codec, ref, metadata);
+  const state = await transfer(codec, ref, metadata, parent);
   const sizes: number[] = [];
   let busy = false;
   return Object.freeze({
@@ -130,7 +125,7 @@ export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Me
       });
     },
     finish() {
-      return run(codec.signal, async () => {
+      return run(parent, async () => {
         check(!state.signal.aborted, 'closed');
         check(!busy && sizes.length === count(ref), 'invalid-state');
         busy = true;

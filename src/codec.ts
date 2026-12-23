@@ -1,6 +1,6 @@
 import { buildClient, CommitmentPolicy, type RawAesKeyringWebCrypto } from '@aws-crypto/client-browser';
 import type { Context, DataOptions } from './types.js';
-import { check, decode, encode, utf8 } from './internal.js';
+import { check, checkText, decode, encode, utf8 } from './internal.js';
 
 const sdk = buildClient(CommitmentPolicy.REQUIRE_ENCRYPT_REQUIRE_DECRYPT);
 const VERSION = 'unolockObjectVersion';
@@ -10,7 +10,9 @@ function withoutBOM(text: string) { return text.replace(/^\uFEFF/, ''); }
 function fields(context: Context): Record<string, string> {
   const copy = { ...context };
   for (const [key, value] of Object.entries(copy)) {
-    check(key !== VERSION && key !== 'safeID' && typeof value === 'string');
+    checkText(key);
+    checkText(value);
+    check(key !== VERSION && key !== 'safeID');
   }
   return copy;
 }
@@ -28,7 +30,8 @@ export class Codec {
   readonly signal = this.#lifetime.signal;
   readonly options: DataOptions;
   constructor(options: DataOptions, ring: RawAesKeyringWebCrypto) {
-    check(options && typeof options.domain === 'string' && options.domain.length > 0);
+    checkText(options.domain);
+    check(options.domain.length > 0);
     check(Number.isSafeInteger(options.spaceId) && options.spaceId >= 0);
     check(!options.signal?.aborted, 'closed');
     this.options = Object.freeze({ ...options });
@@ -64,8 +67,7 @@ export class Codec {
   }
 
   async seal(text: string, context?: Context) {
-    // In Unicode mode only unpaired surrogates match. TextEncoder would replace them.
-    check(typeof text === 'string' && !/[\uD800-\uDFFF]/u.test(text));
+    checkText(text);
     const aad = context === undefined ? { safeID: this.options.domain }
       : { ...fields(context), safeID: this.options.domain, [VERSION]: '1' };
     const bytes = utf8(text);

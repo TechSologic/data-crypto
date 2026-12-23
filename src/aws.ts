@@ -1,6 +1,7 @@
 import { RawAesKeyringWebCrypto as Ring } from '@aws-crypto/client-browser';
 import type { RawAesKeyringWebCrypto } from '@aws-crypto/raw-aes-keyring-browser';
 import { encryptRecord, decryptRecord } from './records.js';
+import { readMetadata, updateMetadata } from './metadata.js';
 import { Codec } from './codec.js';
 import { beginFile, openFile } from './files.js';
 import { check, identifier, run } from './internal.js';
@@ -10,9 +11,19 @@ function binaryContext(id: string) {
   return { archiveID: identifier(id), type: 'archiveData' };
 }
 
+function operation<T>(scope: AbortSignal, ref: { readonly signal?: AbortSignal },
+  work: (signal: AbortSignal) => Promise<T>): Promise<Result<T>> {
+  const signal = ref?.signal;
+  if (signal === undefined) return run(scope, () => work(scope));
+  if (!(signal instanceof AbortSignal)) return Promise.resolve({ ok: false, reason: 'invalid-data' });
+  if (typeof AbortSignal.any !== 'function') return Promise.resolve({ ok: false, reason: 'unavailable' });
+  const joined = AbortSignal.any([scope, signal]);
+  return run(joined, () => work(joined));
+}
+
 /** Bind an existing keyring to the caller's authorization lifetime. */
 export function bindKeyring(options: DataOptions, keyring: RawAesKeyringWebCrypto): Promise<Result<DataCrypto>> {
-  return run(options.signal, async () => {
+  return run(options?.signal, async () => {
     check(keyring instanceof Ring);
     const codec = new Codec(options, keyring);
     const data: DataCrypto = {
@@ -32,13 +43,19 @@ export function bindKeyring(options: DataOptions, keyring: RawAesKeyringWebCrypt
         return codec.decrypt(Uint8Array.from(input), binaryContext(id),
           actual => check(actual.chunkBinding === undefined, 'context-mismatch'));
       }),
-      encryptRecord: (ref, text, read) => run(codec.signal, () =>
-        encryptRecord(codec, ref, text, read?.allowUnmarked === true)),
-      decryptRecord: (ref, ciphertext, read) => run(codec.signal, () =>
-        decryptRecord(codec, ref, ciphertext, read?.allowUnmarked === true)),
-      beginFile: (ref, metadata = {}) => run(codec.signal, () => beginFile(codec, ref, metadata)),
-      openFile: (ref, metadata, read) => run(codec.signal, () =>
-        openFile(codec, ref, metadata, read?.allowUnmarked === true)),
+      readMetadata: (ref, sealed, read) => run(codec.signal, () =>
+        readMetadata(codec, ref, sealed, read?.allowUnmarked === true)),
+      updateMetadata: (ref, sealed, fields, read) => run(codec.signal, () =>
+        updateMetadata(codec, ref, sealed, fields, read?.allowUnmarked === true)),
+      createRecord: (ref, text, metadata = {}) => operation(codec.signal, ref, signal =>
+        encryptRecord(codec, ref, text, signal, false, metadata)),
+      encryptRecord: (ref, text, read) => operation(codec.signal, ref, signal =>
+        encryptRecord(codec, ref, text, signal, read?.allowUnmarked === true)),
+      decryptRecord: (ref, ciphertext, read) => operation(codec.signal, ref, signal =>
+        decryptRecord(codec, ref, ciphertext, signal, read?.allowUnmarked === true)),
+      beginFile: (ref, metadata = {}) => operation(codec.signal, ref, signal => beginFile(codec, ref, metadata, signal)),
+      openFile: (ref, metadata, read) => operation(codec.signal, ref, signal =>
+        openFile(codec, ref, metadata, read?.allowUnmarked === true, signal)),
     };
     return Object.freeze(data);
   });

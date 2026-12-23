@@ -35,7 +35,13 @@ export function decode(value: string, length?: number) {
     return Uint8Array.from(bytes);
   } finally { bytes.fill(0); }
 }
+// Unicode mode matches isolated surrogates without rejecting valid pairs.
+export function checkText(value: unknown): asserts value is string {
+  check(typeof value === 'string' && !/[\uD800-\uDFFF]/u.test(value));
+}
+
 export function identifier(id: string) {
-  check(typeof id === 'string' && id.length > 0 && id.length <= 512);
+  checkText(id);
+  check(id.length > 0 && id.length <= 512);
   return id;
 }
