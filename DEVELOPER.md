@@ -2,7 +2,7 @@
 
 Bind Data Crypto inside the component that already owns key selection. Most application code only needs a small operation such as saving a record or opening one file part. Give the storage layer ciphertext, sealed metadata and the information needed to commit a revision.
 
-See [installation](README.md#install-a-local-build), [the service contract](src/types.ts) and [compiled examples](test/examples.ts). The examples below use TypeScript modules. Each block stands on its own.
+See [installation](README.md#install), [the service contract](src/types.ts) and [compiled examples](test/examples.ts). The examples below use TypeScript modules. Each block stands on its own.
 
 ## Configure the browser build
 

@@ -8,11 +8,12 @@ Use a clean source checkout with Node 22.12 or later. The CI matrix uses Node 22
 
 ```sh
 npm ci --ignore-scripts
+npm run test:release
 npm test
 npm run check:package
 ```
 
-`npm test` builds TypeScript, checks public usage and runs the test files. The package check builds the archive and repeats the contract and runtime tests in a temporary consumer. It checks the guides included in the archive and compiles the TypeScript blocks in those guides. See [release checks](RELEASING.md).
+`npm run test:release` checks the tag, repository and publication rules. `npm test` builds TypeScript, checks public usage and runs the test files. The package check builds the archive and repeats the contract and runtime tests in a temporary consumer. It checks the guides included in the archive and compiles the TypeScript blocks in those guides. See [release checks](RELEASING.md).
 
 ## Choose a change boundary
 

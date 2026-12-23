@@ -1,6 +1,6 @@
 # Release and verification procedure
 
-This repository produces a private npm candidate. `package.json` carries `private: true`. The checked-in CI workflow installs, tests and verifies the package on Node 22 and 24. It has read-only repository permissions and no publication job. Pushing a tag alone cannot publish this package.
+The [GitHub repository](https://github.com/TechSologic/data-crypto) is the source of `@techsologic/data-crypto`. A push to a matching `v` tag starts the [release workflow](https://github.com/TechSologic/data-crypto/actions/workflows/release.yml). Prereleases use `next`. Stable versions use `latest`. A manual run validates the package without publishing.
 
 ## Prepare an evidence set
 
@@ -13,6 +13,7 @@ node --version
 npm --version
 sha256sum package-lock.json
 npm ci --ignore-scripts
+npm run test:release
 npm test
 npm run check:package
 ```
@@ -42,9 +43,28 @@ The check installs a copy of the archive in an isolated consumer with lifecycle 
 - Rebuild independently where practical. If an archive digest changes, compare its contents. A documentation change can change a tarball digest even with identical application modules. Preserve both identities and use distinct evidence directories.
 - Convey the expected digest through a trusted channel. A checksum beside a download permits a consistency check. It does not identify who produced the file.
 
-## Public release readiness
+## Publish from a tag
 
-Before a public release, agree on a version, source repository, release authority and private reporting route. Review the license, dependency tree, public documentation, review outcomes, consumer compatibility and outstanding platform checks. A public publishing workflow and its authorization would require a separate reviewed change. No npm credentials are needed to run the local package checks.
+1. Update the version in the manifest and lockfile together. Commit the reviewed changes and check the [CI results](https://github.com/TechSologic/data-crypto/actions/workflows/ci.yml) for that exact commit.
+2. Restrict the `npm` GitHub environment to release tags matching `v*`. Configure npm trusted publishing for `TechSologic/data-crypto`, workflow `release.yml` and environment `npm`. Set the repository variable `NPM_PUBLISH_ENABLED` to `true` when ready. An unset variable keeps the workflow in validation mode.
+3. Push the matching version tag on the approved commit. The workflow verifies the package identity, lockfile and tag, exercises the locale matrix, and checks a consumer installed from the archive. It hands that archive and its SHA-256 to the publication job.
+4. The publication job checks that the public source tag resolves to the build commit and verifies the downloaded archive digest. It publishes with provenance using GitHub Actions OIDC.
+5. Compare the registry tarball with the verified archive and check the distribution tag. Install the exact registry version in a clean consumer and verify dependency signatures and provenance.
+
+For the initial `0.1.0-beta.1` publication only, the workflow also supports a protected environment secret named `NPM_BOOTSTRAP_TOKEN`. Enable it with the repository variable `NPM_BOOTSTRAP_ENABLED=true` only for that tag. Remove the secret, revoke the temporary token and disable the bootstrap variable after publication. All subsequent versions use trusted publishing. Keep credentials out of source, local evidence and logs.
+
+Use the actual version from the release checkout for the registry comparison.
+
+```sh
+version=$(node -p 'require("./package.json").version')
+npm view "@techsologic/data-crypto@$version" dist.integrity
+npm view @techsologic/data-crypto dist-tags
+mkdir -p .release/registry
+file=$(npm pack "@techsologic/data-crypto@$version" --silent --ignore-scripts --pack-destination .release/registry)
+cmp ".release/$file" ".release/registry/$file"
+```
+
+If the archive or distribution tag differs, stop the rollout and preserve the evidence. A published version is immutable. Use a new version for a correction.
 
 ## Reverting a candidate
 

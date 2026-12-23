@@ -17,6 +17,7 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - run: npm run test:release
       - run: npm test
       - name: Read historical samples under different collation rules
         run: |
