@@ -7,6 +7,14 @@ const VERSION = 'unolockObjectVersion';
 
 function withoutBOM(text: string) { return text.replace(/^\uFEFF/, ''); }
 
+export function captureOptions(options: DataOptions) {
+  const { domain, spaceId, signal, factor, consumeTextBOM, bindFileParts } = options;
+  checkText(domain);
+  check(domain.length > 0);
+  check(Number.isSafeInteger(spaceId) && spaceId >= 0);
+  return Object.freeze({ domain, spaceId, signal, factor: factor?.bind(options), consumeTextBOM, bindFileParts });
+}
+
 function fields(context: Context): Record<string, string> {
   const copy = { ...context };
   for (const [key, value] of Object.entries(copy)) {
@@ -28,13 +36,8 @@ export class Codec {
   #ring: RawAesKeyringWebCrypto | undefined;
   readonly #lifetime = new AbortController();
   readonly signal = this.#lifetime.signal;
-  readonly options: DataOptions;
-  constructor(options: DataOptions, ring: RawAesKeyringWebCrypto) {
-    checkText(options.domain);
-    check(options.domain.length > 0);
-    check(Number.isSafeInteger(options.spaceId) && options.spaceId >= 0);
+  constructor(readonly options: ReturnType<typeof captureOptions>, ring: RawAesKeyringWebCrypto) {
     check(!options.signal?.aborted, 'closed');
-    this.options = Object.freeze({ ...options });
     this.#ring = ring;
     options.signal?.addEventListener('abort', this.close, { once: true });
   }
@@ -48,8 +51,19 @@ export class Codec {
     return this.#ring;
   }
 
+  // The browser SDK consumes a leading UTF-8 BOM in each header field.
+  // Refuse new writes without changing how existing identities are read.
+  checkWrite(context: Context) {
+    const { keyName, keyNamespace } = this.ring;
+    for (const field of [keyName, keyNamespace, this.options.domain]) check(!field.startsWith('\uFEFF'));
+    for (const [name, value] of Object.entries(context)) {
+      check(!name.startsWith('\uFEFF') && !value.startsWith('\uFEFF'));
+    }
+  }
+
   async encrypt(bytes: Uint8Array, context: Context) {
     check(bytes instanceof Uint8Array);
+    this.checkWrite(context);
     const { result } = await sdk.encrypt(this.ring, bytes, { encryptionContext: { ...context } });
     check(!this.signal.aborted, 'closed');
     return result;
@@ -97,7 +111,12 @@ export class Codec {
         check(unmarked, 'context-mismatch');
         return;
       }
-      if (unmarked && allowUnmarked) return;
+      if (unmarked && allowUnmarked) {
+        for (const [key, value] of Object.entries(expected)) {
+          if (Object.hasOwn(actual, key)) check(actual[key] === value, 'context-mismatch');
+        }
+        return;
+      }
       check(actual[VERSION] === '1', 'context-mismatch');
       verify(actual, expected);
     });

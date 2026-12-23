@@ -94,6 +94,7 @@ export async function openFile(codec: Codec, input: FileRef, encryptedMetadata: 
 export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Metadata>,
   parent: AbortSignal): Promise<FileWriter> {
   const ref = reference(input);
+  codec.checkWrite(metadataContext(codec, ref));
   const metadata = snapshot(extra);
   const seed = crypto.getRandomValues(new Uint8Array(48));
   try { metadata.kek = encode(seed); } finally { seed.fill(0); }

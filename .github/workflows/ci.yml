@@ -18,4 +18,8 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Read historical samples under different collation rules
+        run: |
+          LC_ALL=uz_UZ.UTF-8 node --test test/unolock.test.mjs
+          LC_ALL=haw_US.UTF-8 node --test test/unolock.test.mjs
       - run: npm run check:package

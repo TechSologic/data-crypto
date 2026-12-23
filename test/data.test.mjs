@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 globalThis.window = globalThis;
 const { createDataCrypto } = await import('@techsologic/data-crypto');
 const { bindKeyring } = await import('@techsologic/data-crypto/aws');
+const { RawAesKeyringWebCrypto: Ring, RawAesWrappingSuiteIdentifier, buildClient, CommitmentPolicy }
+  = await import('@aws-crypto/client-browser');
 const ok = result => { assert.equal(result.ok, true, result.reason); return result.value; };
 const bytes = n => new Uint8Array(n).fill(27);
 const options = { domain: 'Example', spaceId: 4, factor: async () => Buffer.from(bytes(32)).toString('base64') };
@@ -26,6 +28,26 @@ test('typed strings preserve Unicode and the object binding', async t => {
   const plain = ok(await data.encryptString('example'));
   assert.equal((await data.decryptString(plain, context)).reason, 'context-mismatch');
   assert.equal(ok(await data.decryptString(plain, context, { allowUnmarked: true })), 'example');
+});
+
+test('unmarked metadata rejects conflicting authenticated object fields', async t => {
+  const data = await service(t);
+  const key = source();
+  const suite = RawAesWrappingSuiteIdentifier.AES256_GCM_IV12_TAG16_NO_PADDING;
+  const masterKey = await Ring.importCryptoKey(key.key, suite);
+  const ring = new Ring({ keyName: key.name, keyNamespace: 'aes-namespace',
+    wrappingSuite: suite, masterKey, utf8Sorting: true });
+  const metadata = { name: 'other object' };
+  const { result } = await buildClient(CommitmentPolicy.REQUIRE_ENCRYPT_REQUIRE_DECRYPT).encrypt(
+    ring, new TextEncoder().encode(JSON.stringify(metadata)), {
+      encryptionContext: { safeID: options.domain, type: 'archiveMetadata', archiveID: 'other',
+        spaceID: String(options.spaceId), archiveType: 'Cloud' },
+    });
+  const sealed = Buffer.from(result).toString('base64');
+  const read = { allowUnmarked: true };
+  assert.deepEqual(await data.readMetadata({ id: 'item', type: 'Cloud' }, sealed, read),
+    { ok: false, reason: 'context-mismatch' });
+  assert.deepEqual(ok(await data.readMetadata({ id: 'other', type: 'Cloud' }, sealed, read)), metadata);
 });
 
 test('text preserves leading U+FEFF, including a one-character string', async t => {
