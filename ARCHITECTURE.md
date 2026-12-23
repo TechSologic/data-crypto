@@ -29,7 +29,8 @@ The arrows show who calls whom. The host passes ciphertext to storage. The libra
 | Boundary | Responsibility | Source |
 | --- | --- | --- |
 | Factory | Import a copy of a key or use an authorized non-extractable handle. | [index.ts](src/index.ts) |
-| AWS adapter | Bind a host-owned keyring, expose the public service and combine cancellation signals. | [aws.ts](src/aws.ts) |
+| AWS adapter | Bind a host-owned keyring with its existing context ordering. | [aws.ts](src/aws.ts) |
+| Service | Capture scope options, expose operations and combine cancellation signals. | [service.ts](src/service.ts) |
 | Codec | Invoke the SDK and check the expected encryption context before returning bytes or text. | [codec.ts](src/codec.ts) |
 | Metadata | Build the typed identity, copy application fields and preserve storage fields on updates. | [metadata.ts](src/metadata.ts) |
 | Records | Produce a revision pair, select its read format and obtain the per-revision factor. | [records.ts](src/records.ts) |
@@ -50,19 +51,19 @@ sequenceDiagram
   participant K as SDK keyring
   alt Host supplies key material
     H->>D: createDataCrypto(options, source)
-    D->>D: Check name and key form
-    D->>K: Create ring with authorized handle
+    D->>D: Capture options and check name and key form
+    D->>K: Create ring with UTF-8 context ordering
   else Host owns an SDK ring
     H->>D: bindKeyring(options, ring)
-    D->>D: Check ring class in this realm
+    D->>D: Capture options and retain ring configuration
   end
-  D->>D: Capture options and subscribe to lifetime
+  D->>D: Check ring class and subscribe to the captured lifetime
   D-->>H: Result containing the service
   H->>D: Close or abort the scope
   D->>D: Release ring reference and close handles
 ```
 
-A byte-array input is copied for import. The caller owns the original bytes. A supplied `CryptoKey` must be non-extractable and usable for both AES-GCM operations. The adapter for an existing ring checks the SDK class. The host remains responsible for the material and authorization of that ring. See [key and data boundaries](SECURITY.md#key-and-data-boundaries).
+A byte-array input is copied for import. The caller owns the original bytes. A supplied `CryptoKey` must be non-extractable and usable for both AES-GCM operations. Both paths check the SDK class in the current realm. The factory orders context names by UTF-8 bytes. The adapter preserves the supplied [context ordering](COMPATIBILITY.md#context-ordering). The host remains responsible for the material and authorization of that ring. See [key and data boundaries](SECURITY.md#key-and-data-boundaries).
 
 ## What crosses the boundary
 

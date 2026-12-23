@@ -4,6 +4,12 @@ Bind Data Crypto inside the component that already owns key selection. Most appl
 
 See [installation](README.md#install-a-local-build), [the service contract](src/types.ts) and [compiled examples](test/examples.ts). The examples below use TypeScript modules. Each block stands on its own.
 
+## Configure the browser build
+
+Run in a secure context with Web Crypto. Resolve one copy of `@aws-crypto/client-browser@5.0.2` within each JavaScript realm. A page and its worker can each own a ring. Passing a ring from another realm or a different SDK instance can fail the class check.
+
+For esbuild, add `buffer@6.0.3` to the application and create a shim module containing `export { Buffer } from 'buffer'`. Set `inject: ['./shim.js']` and `define: { global: 'globalThis' }` for both builds. The package does not modify globals. Test the bundled page and worker together.
+
 ## Choose a scope
 
 A scope combines one authorized ring with a domain, a space and a lifetime. Keep the domain spelling, key name and space mapping stable across readers. In a multi-tenant application the host must select the right keyring and context for the tenant. Changing `spaceId` alone does not partition all operations.
@@ -13,6 +19,10 @@ A scope combines one authorized ring with a domain, a space and a lifetime. Keep
 | 32 authorized bytes | `createDataCrypto` | The library copies the bytes for import. The host owns the source buffer and its disposal. |
 | A non-extractable AES-256-GCM `CryptoKey` | `createDataCrypto` | The key must support encrypt and decrypt. The host owns its references. |
 | An AWS raw AES browser keyring | `bindKeyring` from `@techsologic/data-crypto/aws` | Bind the instance from the same installed SDK and realm. The host owns its configuration. |
+
+The factory sets `utf8Sorting: true`. If the host constructs a ring for new data, set this option on the ring in **each** writer and reader. `bindKeyring` uses the ring as supplied. Check [context ordering](COMPATIBILITY.md#context-ordering) before switching any reader of stored data.
+
+Both entry points capture the supplied options before asynchronous work begins. A class can supply getters and a provider method. The method keeps its original receiver. Replacing the signal property later leaves the original lifetime in effect. A provider method can still read mutable state on its receiver. Check that its grant remains current before returning a factor.
 
 Use a separate service inside a worker. Carry a host-approved reference across the process boundary according to platform policy. Keep authorization decisions and keys out of ordinary transfer messages. Dispose of the old scope before selecting a replacement.
 

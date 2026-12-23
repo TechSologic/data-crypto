@@ -15,6 +15,7 @@ Make a working copy outside the source tree. Fill in the identity section before
 | Lockfile SHA-256, Node and npm versions | |
 | Operating system, browser and worker versions | |
 | Host revision, platform and SDK resolution | |
+| Entry point, keyring ordering and writer and reader locales | |
 | Scope lifetime owner and key selection rule | |
 | Provider owner and revision policy | |
 | Write binding, text BOM and unmarked read settings | |
@@ -47,6 +48,7 @@ A package test cannot fill in the following rows by itself. Identify the deploym
 | Metadata-only reads and writes are authorized | | Pending |
 | Storage retries, abandoned uploads and commit ordering | | Pending |
 | Revision conflicts, cache invalidation and relock | | Pending |
+| Stored samples open after a locale change in the page and worker | | Pending |
 | Other supported readers can open new writes | | Pending |
 | Page and worker use the intended SDK and polyfills | | Pending |
 | Native recipient and device transfer, where applicable | | Pending |

@@ -9,11 +9,35 @@ Package semver identifies a software build. The envelope, authenticated metadata
 | `domain` and key name | Required by the factory | Select stable context and keyring identity. Domain also enters file and record processing. | Preserve exact spelling and case. Record the ring namespace when binding an existing ring. |
 | `spaceId` | Required | Supplies the factor scope and the decimal space ID in metadata and record contexts. | Select the authorized ring independently. Bind the space explicitly for custom text where applicable. |
 | `consumeTextBOM` | `false` | Text and record reads preserve a leading U+FEFF. With `true`, they consume one. | Match the consuming application's reader, including before JSON parsing or decompression. |
-| `allowUnmarked` | `false` per call | Allows a missing marker on an explicitly typed read. A present marker still requires the expected version and fields. | Enable only for a known population whose identity the host verifies separately. |
+| `allowUnmarked` | `false` per call | Allows a missing marker on an explicitly typed read. Expected fields present in an unmarked message must match. A present marker requires the expected version and all fields. | Enable only for a known population whose identity the host verifies separately. |
 | `bindFileParts` | Enabled unless `false` | Adds positional metadata to new files. The reader follows the sealed metadata. | Qualify every supported reader before changing writer policy. |
 | `pinRevision` | Absent | Optional opaque string forwarded with a factor request. | Document how the provider interprets it and which revision the host commits. |
 
 Binary operations and file parts never strip an encoding marker. Metadata parsing accepts an optional initial byte order mark in its JSON text independently of the text setting. A literal leading U+FEFF and a byte order mark have the same encoding. A reader that consumes it cannot infer the original intention.
+
+The browser SDK strips a leading U+FEFF when decoding each header field. Writes reject it in IDs, context names and values, domains, key names and namespaces. Read the original spelling in a runtime that preserves it if earlier data contains such a field. Never trim an identifier to make a read succeed. The body setting `consumeTextBOM` has no effect on headers.
+
+## Context ordering
+
+The raw AES keyring sorts context names when it wraps and unwraps a data key. Both operations must produce the same order. The encrypted message does not identify the writer's locale. Even ASCII names such as `chapter` and `date` can sort differently in English and Czech.
+
+| Entry point | Ordering | Integration check |
+| --- | --- | --- |
+| `createDataCrypto` | Sets `utf8Sorting: true` for reads and writes. | Verify that supported readers can open the resulting messages. |
+| `bindKeyring` | Keeps the supplied ring's configuration. | Set `utf8Sorting: true` when constructing a ring for new data. Check each page and worker independently. |
+
+For data written with locale-dependent sorting, test representative stored messages using the original context names. If the orders differ, keep a compatible reader available with the original ring configuration and matching collation. Select that reader from trusted host information before opening a scope. The service never retries with another ring. Changing a runtime locale or a keyring setting does not rewrite stored data.
+
+Run the following from a built source checkout. Each process reports its effective locale and runs both fixed reads and keyring tests.
+
+```sh
+for locale in en_US de_DE cs_CZ uz_UZ haw_US; do
+  LC_ALL="$locale.UTF-8" node -p 'Intl.Collator().resolvedOptions().locale'
+  LC_ALL="$locale.UTF-8" node --test test/scope.test.mjs test/unolock.test.mjs || exit 1
+done
+```
+
+These checks cover the included samples. Qualify application-specific context names by exchanging the same ciphertext across the actual writer and reader builds. Include a change of locale between storage and retrieval.
 
 ## File profiles
 
@@ -40,7 +64,7 @@ For outer containers, keep version bytes, framing, compression and offsets in th
 | Unprefixed record with a seed | Metadata version 2 selects the fixed-mask candidate first. Other supported record metadata selects the ordinary candidate first. | A successful edit writes AF1 with matching sealed metadata. |
 | AF1 record | Require a valid nonce, seed and provider response. The recognized prefix selects the factored path. | Each edit receives a fresh nonce. Current typed metadata may be reused unchanged. |
 
-A context mismatch ends the read. An unmarked exception never authorizes a conflicting marked identity. Record metadata supports absent version, 1 or 2. File mask versions 3 and 4 belong to files. See the [format reference](FORMAT.md) for the byte layout.
+A context mismatch ends the read. An unmarked exception never authorizes a conflicting present identity field. Record metadata supports absent version, 1 or 2. File mask versions 3 and 4 belong to files. See the [format reference](FORMAT.md) for the byte layout.
 
 ## What changes stored data
 

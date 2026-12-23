@@ -18,7 +18,7 @@ npm run check:package
 
 | Change | Start here | Evidence to include |
 | --- | --- | --- |
-| A public operation or result | [Public interface](src/types.ts), [service binding](src/aws.ts) | Typed use and rejected misuse in `test/api.ts`. Exercise the result through the installed package. |
+| A public operation or result | [Public interface](src/types.ts), [service binding](src/service.ts) | Typed use and rejected misuse in `test/api.ts`. Exercise the result through the installed package. |
 | Key input, lifetime or cancellation | [Factory](src/index.ts), [codec](src/codec.ts), [result handling](src/internal.ts) | Show which scope closes, what happens to pending work and whether an independent operation can continue. |
 | Text, metadata or record representation | [Codec](src/codec.ts), [metadata](src/metadata.ts), [records](src/records.ts) | Use fixed reader samples, new round trips and host interoperability checks. Preserve pairing of record bodies and metadata. |
 | File representation or transfer state | [Files](src/files.ts), [header](src/header.ts) | Check empty files, complete and final parts, nonzero indices, cancellation, retry behavior and compatible readers. |
@@ -27,6 +27,8 @@ npm run check:package
 ## Test material
 
 Use synthetic inputs and disposable providers. Preserve fixture bytes. When adding a format, add a separately generated sample with its producer version, relevant settings, expected plaintext and generation procedure. Include the storage profile and exact input byte length. Keep identifying details and active application material out of the repository.
+
+When changing context fields, keyrings or SDK versions, run the [locale checks](COMPATIBILITY.md#context-ordering) and test the page and worker with the same stored messages.
 
 A writer and reader developed together can agree on an incompatible representation. Keep independent read samples and test candidate output with the intended consuming applications. See [compatibility](COMPATIBILITY.md#qualify-a-reader-or-writer).
 

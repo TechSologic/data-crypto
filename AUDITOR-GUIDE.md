@@ -15,21 +15,23 @@ The service runs in the caller's JavaScript realm. Read the [security assumption
 
 ## Reproduce the package
 
-Use a clean checkout and a disposable working directory. Keep the received tarball outside `.release/` because the packaging command writes there. The review bundle includes the source tree, the tarball, a verification record and SHA-256 sums. Check the sums from the bundle root before installing anything. Obtain a trusted copy of the expected digest through the release channel.
+Start at the root of a clean source checkout. Record the commit and compare it with the revision supplied for review. Keep any received tarball outside `.release/` so the build cannot replace it. If you received a source archive, verify its digest separately and skip the Git commands.
 
 ```sh
-sha256sum -c SHA256SUMS
-cd source
+git status --short
+git rev-parse HEAD
 node --version
 npm --version
+sha256sum package-lock.json
 npm ci --ignore-scripts
 npm test
 npm run check:package
+sha256sum .release/*.tgz
 ```
 
-The last command builds and installs a fresh tarball, checks package contents, compiles a consumer against its declarations, and reruns the runtime cases through the package exports. The source run uses the repository lockfile. The temporary consumer resolves dependencies from its own manifest. Capture both environments when evaluating dependency changes. A working registry or populated npm cache is required.
+The source tests use the repository lockfile. The package check creates an isolated consumer, installs the tarball, checks its inventory and documentation links, compiles the examples and runs the tests against the installed exports. The consumer resolves its own dependencies. Use a working registry or a populated npm cache.
 
-Record the SHA-256 of each archive separately. When the source was extracted from the review bundle, the received archive is one directory above the source root. The rebuilt copy is under `.release/`. If two archives differ, compare their file lists and the bytes of `dist/`, `src/`, declarations and `package.json` before attributing the difference to documentation. The package version alone cannot identify a local build. The [release procedure](RELEASING.md) explains how to preserve this evidence.
+Compare the received and rebuilt archive digests. If they differ, compare the file lists and the contents of `package.json`, `src/`, `dist/` and the guides. Preserve both results in the [worksheet](REVIEW-WORKSHEET.md). The [release procedure](RELEASING.md) lists the evidence needed to reproduce a build.
 
 ## Trace the decisions
 
@@ -37,15 +39,15 @@ Each ID below corresponds to a row in the [worksheet](REVIEW-WORKSHEET.md). Foll
 
 | ID | Decision and source | Observable evidence |
 | --- | --- | --- |
-| R01 | [`createDataCrypto` and `importKey`](src/index.ts) select a byte copy or a non-extractable AES handle. [`bindKeyring`](src/aws.ts) binds one SDK ring. | `data.test.mjs` · `binary object IDs` checks byte ownership, handle interoperability and an invalid ring. Have the host identify the selected ring. |
-| R02 | [`Codec.openText` and `verify`](src/codec.ts) check the domain, marker and supplied text fields. [`binaryContext`](src/aws.ts) supplies the binary identity. | `data.test.mjs` · `typed strings` and `binary object IDs`. Record where the host obtained the expected fields. |
+| R01 | [`createDataCrypto` and `importKey`](src/index.ts) select a byte copy or a non-extractable AES handle. [`bindKeyring`](src/aws.ts) binds one SDK ring. | `data.test.mjs` · `binary object IDs` checks byte ownership and handle interoperability. `scope.test.mjs` exercises the factory and supplied rings. Record the ordering setting and the writer and reader locales. |
+| R02 | [`Codec.openText` and `verify`](src/codec.ts) check the domain, marker and supplied text fields. [`binaryContext`](src/service.ts) supplies the binary identity. | `data.test.mjs` · `typed strings`, `unmarked metadata rejects conflicting authenticated object fields` and `binary object IDs`. Record where the host obtained the expected fields. |
 | R03 | [`snapshot`, `readMetadata` and `updateMetadata`](src/metadata.ts) separate application fields from storage fields. | `operations.test.mjs` · `rename preserves` and `metadata from an unmarked object`. Confirm the same content opens after a rename. |
 | R04 | [`authorize` and `fileMask`](src/header.ts) prepare and limit the provider exchange. [`record`](src/records.ts) supplies the record request. | `data.test.mjs` · `file factors`. `operations.test.mjs` · `create and revise` and `provider failure`. Compare request fields with the [provider contract](DEVELOPER.md#factor-provider). |
 | R05 | [`beginFile` and `transfer`](src/files.ts) track size, index, binding and finalization. | `data.test.mjs` · `one part at a time`, `empty files` and `detached buffer`. Check staging and publication separately in the host. |
 | R06 | [`openFile`](src/files.ts) authenticates the selected part and verifies its expected length. [`transformHeader`](src/header.ts) handles the storage representation. | `data.test.mjs` · `multipart read in reverse order`. `unolock.test.mjs` exercises independently produced file samples. Record the binding setting of each writer. |
 | R07 | [`encryptRecord` and `decryptRecord`](src/records.ts) select a revision format, use a fresh write nonce and return matching metadata. | `data.test.mjs` · `record revisions` and `saving an unmarked record`. Check host commit ordering and conflict handling with a selected revision. |
-| R08 | [`operation`](src/aws.ts), [`run`](src/internal.ts), [`Codec.close`](src/codec.ts) and [`authorize`](src/header.ts) determine which work can still return. | `factor-lifetime.test.mjs` covers late replies and late errors. `operations.test.mjs` · `cancel just one` and `closing the service` cover independent and parent cancellation. |
-| R09 | [`checkText`](src/internal.ts) and [`Codec.open`](src/codec.ts) implement Unicode and byte order mark policy. | `leading-bytes.test.mjs` and `operations.test.mjs` · `text identities`. Preserve the exact host setting alongside the sample results. |
+| R08 | [`openService` and `operation`](src/service.ts), [`run`](src/internal.ts), [`Codec.close`](src/codec.ts) and [`authorize`](src/header.ts) determine which work can still return. | `scope.test.mjs` checks class options and lifetime capture. `factor-lifetime.test.mjs` covers late replies and errors. `operations.test.mjs` covers independent and parent cancellation. |
+| R09 | [`checkText`](src/internal.ts), [`Codec.checkWrite` and `Codec.open`](src/codec.ts) implement Unicode and byte order mark policy. | `scope.test.mjs` checks header fields. `leading-bytes.test.mjs` checks body behavior. Preserve the exact host setting alongside the sample results. |
 | R10 | [`types.ts`](src/types.ts) defines the caller contract. The root and `/aws` exports are packaged independently of the host. | `test/api.ts`, [typed examples](test/examples.ts), `scripts/check-package.mjs` and the installed test run. Compare the installed SDK module identity in each realm. |
 
 ## Run a focused check
@@ -55,10 +57,12 @@ Build once from the source checkout. Each command exercises disposable material.
 ```sh
 npm run build
 node --test test/operations.test.mjs test/factor-lifetime.test.mjs
-node --test test/leading-bytes.test.mjs test/unolock.test.mjs
+node --test test/leading-bytes.test.mjs test/scope.test.mjs test/unolock.test.mjs
 node --test --test-name-pattern="multipart|record revisions|file factors" test/data.test.mjs
 npm ls @aws-crypto/client-browser @aws-crypto/raw-aes-keyring-browser @smithy/util-base64 buffer
 ```
+
+For locale coverage, repeat the [context ordering checks](COMPATIBILITY.md#context-ordering). For a browser integration, write in one locale and read the same stored bytes in another. Repeat in the opposite direction and include the deployed worker.
 
 The fixed sample descriptions in `test/fixtures/README.md` identify producers and dependencies. A fixed read establishes compatibility with those specific bytes. A round trip checks agreement between the current writer and reader. Retain both forms of evidence.
 

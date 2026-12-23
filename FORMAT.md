@@ -4,7 +4,7 @@ The format version lives in the data. Package versions are independent. Reads le
 
 ## AWS messages
 
-The AWS Encryption SDK browser client uses `REQUIRE_ENCRYPT_REQUIRE_DECRYPT` and a raw AES keyring. The factory uses namespace `aes-namespace`, the supplied name and `AES256_GCM_IV12_TAG16_NO_PADDING`. The AWS client handles message encryption, key wrapping, authentication and decryption.
+The AWS Encryption SDK browser client uses `REQUIRE_ENCRYPT_REQUIRE_DECRYPT` and a raw AES keyring. The factory uses namespace `aes-namespace`, the supplied name, `AES256_GCM_IV12_TAG16_NO_PADDING` and `utf8Sorting: true`. A host-supplied ring retains its [context ordering](COMPATIBILITY.md#context-ordering). The AWS client handles message encryption, key wrapping, authentication and decryption.
 
 Text is UTF-8 inside a base64-encoded AWS message. Binary output is the AWS message as bytes. Context values are strings. The SDK adds its own fields. Readers require the expected application fields to match.
 
@@ -17,7 +17,7 @@ Text is UTF-8 inside a base64-encoded AWS message. Binary output is the AWS mess
 | Binary object | `type = archiveData` and `archiveID`, no `chunkBinding` |
 | File part | Binary identity and the `chunkBinding` specified by the metadata, if present |
 
-`safeID` and `unolockObjectVersion` are reserved wire fields. A typed read accepts a missing marker only with `allowUnmarked: true`. That option preserves the domain check and never ignores a present marker. A domain-only read rejects a marked message.
+`safeID` and `unolockObjectVersion` are reserved wire fields. A typed read accepts a missing marker only with `allowUnmarked: true`. That option preserves the domain check and requires every expected field present in the message to match. It never ignores a present marker. A domain-only read rejects a marked message.
 
 ### Text and metadata rules
 

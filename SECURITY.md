@@ -52,16 +52,17 @@ A pending provider wait settles on cancellation even if the provider continues i
 
 | Decision | Source | What to check |
 | --- | --- | --- |
-| Which key can be used? | [index.ts](src/index.ts), [aws.ts](src/aws.ts) | Validate key input or bind the selected AWS ring. One service holds one ring. |
+| Which key can be used? | [index.ts](src/index.ts), [aws.ts](src/aws.ts), [service.ts](src/service.ts) | Validate key input or bind the selected AWS ring. One service holds one ring. |
 | Which object was opened? | [codec.ts](src/codec.ts) | Require SDK authentication, then verify expected context fields before releasing plaintext. |
 | Who owns the metadata fields? | [metadata.ts](src/metadata.ts) | Require identity checks and preserve reserved fields across application updates. |
 | Which file and position? | [files.ts](src/files.ts) | Pin the reference, validate metadata and lengths, and derive the expected position from the read index or writer state. |
 | Which factor and header fields? | [header.ts](src/header.ts) | Check the scope, metadata version and message layout. Only the encrypted data key fields receive the storage transform. |
 | Which record revision? | [records.ts](src/records.ts) | Pair the sealed metadata with the revision. A factored envelope always takes the factor path. |
-| What happens at close or failure? | [internal.ts](src/internal.ts), [codec.ts](src/codec.ts) | Discard results after cancellation, release the ring reference and limit exposed errors. |
+| What happens at close or failure? | [service.ts](src/service.ts), [internal.ts](src/internal.ts), [codec.ts](src/codec.ts) | Discard results after cancellation, release the ring reference and limit exposed errors. |
 
 ## Host obligations
 
+- Keep [context ordering](COMPATIBILITY.md#context-ordering) consistent across authorized readers and writers. Test a change of locale with stored ciphertext. A failed read must leave the stored revision intact.
 - Derive expected context from trusted routing information. Match all fields relevant to the operation. Never put secrets in the AWS encryption context. Binary objects rely on the ring and object ID for scope. Include the space in typed text contexts where required.
 - Request `allowUnmarked` only for data known to permit domain-only text. Those envelopes cannot prove the typed identity. Keep positional binding enabled where supported. Files without that binding lack its authenticated generation and geometry checks.
 - Authorize metadata access before calling the metadata helpers. They authenticate the metadata using the bound keyring. They do not request a content factor. Treat application metadata as sensitive and keep host-only fields out of stored objects.
@@ -80,7 +81,7 @@ Record the dependency tree and lockfile digest alongside test results. A source 
 
 | Reason | Response |
 | --- | --- |
-| `closed` | Discard work for this lifetime. Reauthorize before opening a new scope. |
+| `closed` | Discard work for the cancelled operation or handle. If the scope closed, reauthorize before opening another. |
 | `invalid-state` | Check part order, completion and concurrent writes. |
 | `invalid-data` | Reject the operation. This includes malformed inputs and SDK failures. |
 | `context-mismatch` | Stop and verify routing and identity. Never relax the context to retry. |

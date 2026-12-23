@@ -29,7 +29,9 @@ sha256sum .release/*.tgz
 npm ls @aws-crypto/client-browser @aws-crypto/raw-aes-keyring-browser @smithy/util-base64 buffer
 ```
 
-Compare the archive with the explicit inventory in `scripts/check-package.mjs`. The two public entry points must have JavaScript and declaration targets. Review all shipped source modules, guides, the license and typed example. Keep full test data, generated verification records and local configuration in the source or review bundle.
+Run the [locale checks](COMPATIBILITY.md#context-ordering) on the same checkout. Record the effective locales and any additional browser and worker results.
+
+Compare the archive with the explicit inventory in `scripts/check-package.mjs`. The two public entry points must have JavaScript and declaration targets. Review all shipped source modules, guides, the license and typed example. Keep the full test suite in the repository. Store verification records separately. Exclude machine-specific configuration from distributed artifacts.
 
 The check installs a copy of the archive in an isolated consumer with lifecycle scripts disabled. It compiles the public examples, checks negative type assertions and runs the test cases against the installed exports. This provides different evidence from a source build. It does not exercise a deployed host or the native recipient.
 
