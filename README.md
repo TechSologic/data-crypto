@@ -25,7 +25,7 @@ npm install --save-exact @techsologic/data-crypto@next @aws-crypto/client-browse
 From a clean source checkout, [build and verify](#build-and-verify) the package. In the consuming application, install the resulting tarball and the exact AWS browser peer. Adjust the checkout path if necessary.
 
 ```sh
-npm install --save-exact ../data-crypto/.release/techsologic-data-crypto-0.1.0-beta.1.tgz @aws-crypto/client-browser@5.0.2
+npm install --save-exact ../data-crypto/.release/techsologic-data-crypto-0.1.0-beta.2.tgz @aws-crypto/client-browser@5.0.2
 ```
 
 Use ESM in a secure browser context with Web Crypto. Follow the [page and worker setup](DEVELOPER.md#configure-the-browser-build) for the SDK and buffer shim. The package includes these guides, sources, declarations and typed examples. The full tests and fixture provenance live in the source checkout.
