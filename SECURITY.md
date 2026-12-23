@@ -22,7 +22,7 @@ Treat the host runtime, its dependencies and the factor provider as trusted. Cod
 - Derive expected context from trusted routing information. Match all fields relevant to the operation. Never put secrets in the AWS encryption context. Binary objects rely on the ring and object ID for scope. Include the space in typed text contexts where required.
 - Request `allowUnmarked` only for data known to permit domain-only text. Those envelopes cannot prove the typed identity. Keep positional binding enabled where supported. Files without that binding lack its authenticated generation and geometry checks.
 - Validate access again before returning cached data or publishing a revision. The package cannot establish freshness, detect rollback of a complete valid revision or confirm durable storage. Keep revision and cache policy in the host.
-- An abort signal closes dependent handles. Already running SDK work may finish. A provider that ignores its signal may delay completion. Closing cannot erase caller-owned keys, returned plaintext, immutable strings or SDK and engine copies. Release host references and clear owned mutable secrets when practical.
+- An abort signal closes dependent handles. Already running SDK work may finish. Closing releases callers waiting for a factor and discards late responses. A provider that ignores the signal may continue its own work. Closing cannot erase caller-owned keys, returned plaintext, immutable strings or SDK and engine copies. Release host references and clear owned mutable secrets when practical.
 - Never log plaintext, raw keys, decrypted metadata, factors or provider errors. The host should apply its own input size limits before buffering data and dispose of incomplete writes.
 
 ## Failure handling

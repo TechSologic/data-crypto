@@ -39,7 +39,7 @@ A host that already owns an AWS raw AES keyring can use `bindKeyring(options, ri
 | Record revision | `encryptRecord` | `decryptRecord` | ID, sealed metadata and serialized text or ciphertext |
 | Immutable file | `beginFile` | `openFile` | Reserved ID, storage type, plaintext byte count and optional pinned revision |
 
-Every asynchronous operation returns `Result<T>`. Check `ok` before using `value`. A failure gives a short `reason`. An authorization lifetime can end through `options.signal` or `data.close()`. Stop using the service when `data.closed.aborted` becomes true.
+Every asynchronous operation returns `Result<T>`. Check `ok` before using `value`. A failure gives a short `reason`. An authorization lifetime can end through `options.signal` or `data.close()`. Stop using the service when `data.closed.aborted` becomes true. Pending factor requests return `closed` without waiting for the provider to finish. The provider should cancel its own work when it receives the abort signal.
 
 ### Files
 

@@ -15,10 +15,20 @@ export async function authorize(codec: Codec, request: FactorRequest, signal: Ab
   const provider = codec.options.factor;
   check(provider, 'unavailable');
   check(!signal.aborted, 'closed');
-  let value: string;
-  try { value = await provider(Object.freeze(request), signal); }
-  catch { fail(signal.aborted ? 'closed' : 'unavailable'); }
+  // A host may still be waiting on a network request when its session ends.
+  let cancel!: () => void;
+  const closed = new Promise<void>(resolve => { cancel = resolve; });
+  signal.addEventListener('abort', cancel, { once: true });
+  let value: string | void;
+  try {
+    value = await Promise.race([provider(Object.freeze(request), signal), closed]);
+  } catch {
+    fail(signal.aborted ? 'closed' : 'unavailable');
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
   check(!signal.aborted, 'closed');
+  check(typeof value === 'string');
   return decode(value, 32);
 }
 
