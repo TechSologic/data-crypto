@@ -72,9 +72,7 @@ async function transfer(codec: Codec, ref: FileRef, metadata: Metadata) {
 export async function openFile(codec: Codec, input: FileRef, encryptedMetadata: string,
   allowUnmarked: boolean): Promise<FileReader> {
   const ref = reference(input);
-  const plain = await codec.open(encryptedMetadata, metadataContext(codec, ref), allowUnmarked);
-  const metadata = JSON.parse(plain);
-  check(metadata && typeof metadata === 'object' && !Array.isArray(metadata));
+  const { metadata } = await codec.openMetadata(encryptedMetadata, metadataContext(codec, ref), allowUnmarked);
   const state = await transfer(codec, ref, metadata);
   return Object.freeze({
     close: state.close,
@@ -121,13 +119,14 @@ export async function beginFile(codec: Codec, input: FileRef, extra: Readonly<Me
         const index = sizes.length;
         check(plaintext instanceof Uint8Array && plaintext.length === length(ref, index));
         busy = true;
-        const copy = Uint8Array.from(plaintext);
+        let copy: Uint8Array | undefined;
         try {
+          copy = Uint8Array.from(plaintext);
           const ciphertext = await codec.encrypt(copy, await state.context(index));
           await state.transform(ciphertext, index);
           sizes.push(ciphertext.length);
           return { index, ciphertext };
-        } finally { copy.fill(0); busy = false; }
+        } finally { copy?.fill(0); busy = false; }
       });
     },
     finish() {

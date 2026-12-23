@@ -41,6 +41,12 @@ A host that already owns an AWS raw AES keyring can use `bindKeyring(options, ri
 
 Every asynchronous operation returns `Result<T>`. Check `ok` before using `value`. A failure gives a short `reason`. An authorization lifetime can end through `options.signal` or `data.close()`. Stop using the service when `data.closed.aborted` becomes true. Pending factor requests return `closed` without waiting for the provider to finish. The provider should cancel its own work when it receives the abort signal.
 
+Text and record bodies must be well-formed Unicode. Writes reject unpaired surrogates with `invalid-data`. Reads preserve a leading U+FEFF by default.
+
+Set `consumeTextBOM: true` for applications that treat a leading U+FEFF as a byte order mark. This consumes one leading UTF-8 byte order mark on text and record reads, before the host decompresses or parses the result. The setting applies to every read in that scope, including new data. It cannot distinguish a literal leading U+FEFF from a byte order mark.
+
+Use JSON objects for file and record metadata. Keep numeric values within JavaScript's precision and store large integer IDs as strings. The file writer takes a JSON snapshot before requesting a factor.
+
 ### Files
 
 1. Reserve the ID and size. Pass ordinary JSON metadata to `beginFile`. The writer supplies its own `kek`, `kekv` and `cloudIntegrity` fields.
@@ -52,6 +58,8 @@ Every asynchronous operation returns `Result<T>`. Check `ok` before using `value
 ### Records and factors
 
 For the first record, seal the JSON metadata object with the record metadata context in [FORMAT.md](FORMAT.md). Pass it in `RecordRef.encryptedMetadata`. Store the returned metadata and ciphertext together on every successful revision. Compression and application serialization belong to the host.
+
+For known legacy records, `allowUnmarked: true` lets the host read metadata that only identifies the domain. Verify the record identity in the host before saving. The next successful `encryptRecord` binds that metadata to the supplied record context. Persist both returned fields together so the new revision opens with the default read settings.
 
 File writes, version 4 file reads and factored records use `options.factor(request, signal)`. Authorize the request against the active scope and selected object, honor cancellation and return a canonical base64 string encoding 32 bytes. The same authorized request must reproduce the same factor on read. Never substitute a local default when the service is unavailable.
 
@@ -66,5 +74,7 @@ npm pack --dry-run
 ```
 
 Tests use synthetic keys and local providers. See [examples and assertions](test/data.test.mjs) and [compile-time checks](test/api.ts). The Node harness supplies a browser global for the SDK. The runtime target is a browser or worker.
+
+The [UnoLock read tests](test/unolock.test.mjs) open [fixed samples from earlier writers](test/fixtures/README.md) without re-encrypting them. Keep these samples when changing the library.
 
 Licensed under [AGPL-3.0-only](LICENSE).

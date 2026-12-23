@@ -5,6 +5,8 @@ import { check, decode, encode, utf8 } from './internal.js';
 const sdk = buildClient(CommitmentPolicy.REQUIRE_ENCRYPT_REQUIRE_DECRYPT);
 const VERSION = 'unolockObjectVersion';
 
+function withoutBOM(text: string) { return text.replace(/^\uFEFF/, ''); }
+
 function fields(context: Context): Record<string, string> {
   const copy = { ...context };
   for (const [key, value] of Object.entries(copy)) {
@@ -62,7 +64,8 @@ export class Codec {
   }
 
   async seal(text: string, context?: Context) {
-    check(typeof text === 'string');
+    // In Unicode mode only unpaired surrogates match. TextEncoder would replace them.
+    check(typeof text === 'string' && !/[\uD800-\uDFFF]/u.test(text));
     const aad = context === undefined ? { safeID: this.options.domain }
       : { ...fields(context), safeID: this.options.domain, [VERSION]: '1' };
     const bytes = utf8(text);
@@ -71,17 +74,32 @@ export class Codec {
   }
 
   async open(encoded: string, context?: Context, allowUnmarked = false) {
+    const { text } = await this.openText(encoded, context, allowUnmarked);
+    return this.options.consumeTextBOM === true ? withoutBOM(text) : text;
+  }
+
+  async openMetadata(encoded: string, context: Context, allowUnmarked: boolean) {
+    const { text, unmarked } = await this.openText(encoded, context, allowUnmarked);
+    // Older JSON readers consumed an optional UTF-8 byte order mark.
+    const metadata = JSON.parse(withoutBOM(text));
+    check(metadata && typeof metadata === 'object' && !Array.isArray(metadata));
+    return { metadata, text, unmarked };
+  }
+
+  private async openText(encoded: string, context: Context | undefined, allowUnmarked: boolean) {
     const expected = context === undefined ? undefined : fields(context);
+    let unmarked = false;
     const bytes = await this.decrypt(decode(encoded), { safeID: this.options.domain }, actual => {
+      unmarked = actual[VERSION] === undefined;
       if (expected === undefined) {
-        check(actual[VERSION] === undefined, 'context-mismatch');
+        check(unmarked, 'context-mismatch');
         return;
       }
-      if (actual[VERSION] === undefined && allowUnmarked) return;
+      if (unmarked && allowUnmarked) return;
       check(actual[VERSION] === '1', 'context-mismatch');
       verify(actual, expected);
     });
-    try { return new TextDecoder().decode(bytes); }
+    try { return { text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes), unmarked }; }
     finally { bytes.fill(0); }
   }
 }

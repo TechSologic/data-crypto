@@ -11,8 +11,7 @@ async function record(codec: Codec, ref: RecordRef, allowUnmarked: boolean) {
   const fields = { archiveID: id, spaceID: String(spaceId), archiveType: 'Records' };
   const metadataContext = { ...fields, type: 'archiveMetadata' };
   const textContext = { ...fields, type: 'recordsData' };
-  const metadata = JSON.parse(await codec.open(encryptedMetadata, metadataContext, allowUnmarked));
-  check(metadata && typeof metadata === 'object' && !Array.isArray(metadata));
+  const { metadata, text, unmarked } = await codec.openMetadata(encryptedMetadata, metadataContext, allowUnmarked);
   check(metadata.kek === undefined || (typeof metadata.kek === 'string' && metadata.kek.length > 0));
   check(metadata.kekv === undefined || metadata.kekv === 1 || metadata.kekv === 2);
   const request = { id, spaceId, type: 'Records' as const, ...(pinRevision !== undefined && { pinRevision }) };
@@ -29,7 +28,7 @@ async function record(codec: Codec, ref: RecordRef, allowUnmarked: boolean) {
       return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, key, 384));
     } finally { raw.fill(0); salt?.fill(0); }
   }
-  return { encryptedMetadata, metadata, textContext, metadataContext, mask };
+  return { encryptedMetadata, metadata, metadataText: text, unmarked, textContext, metadataContext, mask };
 }
 
 async function transform(value: string, mask: Uint8Array<ArrayBuffer>) {
@@ -53,9 +52,11 @@ export async function encryptRecord(codec: Codec, ref: RecordRef, text: string,
   const nonce = encode(crypto.getRandomValues(new Uint8Array(32)));
   const value = await codec.seal(text, state.textContext);
   const ciphertext = 'AF1:' + nonce + ':' + await transform(value, await state.mask(nonce));
-  const encryptedMetadata = changed
-    ? await codec.seal(JSON.stringify(metadata), state.metadataContext)
-    : state.encryptedMetadata;
+  let encryptedMetadata = state.encryptedMetadata;
+  if (changed || state.unmarked) {
+    const json = changed ? JSON.stringify(metadata) : state.metadataText;
+    encryptedMetadata = await codec.seal(json, state.metadataContext);
+  }
   return { ciphertext, encryptedMetadata };
 }
 

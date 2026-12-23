@@ -28,6 +28,20 @@ test('typed strings preserve Unicode and the object binding', async t => {
   assert.equal(ok(await data.decryptString(plain, context, { allowUnmarked: true })), 'example');
 });
 
+test('text preserves leading U+FEFF, including a one-character string', async t => {
+  const data = await service(t);
+  for (const text of ['\uFEFF', '\uFEFFHello \u{1F512}']) {
+    assert.equal(ok(await data.decryptString(ok(await data.encryptString(text)))), text);
+  }
+});
+
+test('text rejects unpaired surrogates before encoding', async t => {
+  const data = await service(t);
+  for (const text of ['\uD800', 'a\uDC00b']) {
+    assert.deepEqual(await data.encryptString(text), { ok: false, reason: 'invalid-data' });
+  }
+});
+
 test('binary object IDs and non-extractable key handles', async t => {
   const material = source();
   const previous = material.key.slice();
@@ -90,6 +104,17 @@ test('empty files retain one complete part', async t => {
   assert.equal(ok(await reader.decryptPart(0, part.ciphertext)).length, 0);
 });
 
+test('a detached buffer does not prevent retrying the same file part', async t => {
+  const data = await service(t);
+  const writer = ok(await data.beginFile({ ...file, size: 0 }));
+  const detached = bytes(0);
+  structuredClone(detached, { transfer: [detached.buffer] });
+  assert.equal((await writer.encryptNext(detached)).reason, 'invalid-data');
+  const part = ok(await writer.encryptNext(bytes(0)));
+  assert.equal(part.index, 0);
+  assert.deepEqual(ok(await writer.finish()).partSizes, [part.ciphertext.length]);
+});
+
 test('revocation closes files and invalidates outstanding provider work', async t => {
   const lifetime = new AbortController();
   const data = await service(t, { signal: lifetime.signal });
@@ -132,6 +157,34 @@ test('record revisions reuse sealed metadata and request a fresh factor', async 
   assert.notEqual(first.ciphertext.slice(4, 48), second.ciphertext.slice(4, 48));
   assert.equal(ok(await data.decryptRecord(ref, first.ciphertext)), 'one');
   assert.equal(ok(await data.decryptRecord(ref, second.ciphertext)), 'two');
+});
+
+test('saving an unmarked record upgrades its metadata once and preserves the seed', async t => {
+  const data = await service(t);
+  const id = 'notes';
+  const context = { type: 'archiveMetadata', archiveID: id, spaceID: '4', archiveType: 'Records' };
+  const metadata = { kekv: 2, kek: Buffer.from(bytes(48)).toString('base64'),
+    attributes: { externalId: '9007199254740993', tags: ['one', 'two'] } };
+  const json = JSON.stringify(metadata, null, 2);
+  const legacy = { id, encryptedMetadata: ok(await data.encryptString(json)) };
+  const body = ok(await data.encryptString('original'));
+  const compatible = { allowUnmarked: true };
+  assert.equal((await data.decryptRecord(legacy, body)).reason, 'context-mismatch');
+  const original = ok(await data.decryptRecord(legacy, body, compatible));
+  assert.equal(original, 'original');
+  const saved = ok(await data.encryptRecord(legacy, original + ' edited', compatible));
+  const ref = { id, encryptedMetadata: saved.encryptedMetadata };
+  assert.equal(ok(await data.decryptRecord(ref, saved.ciphertext)), 'original edited');
+  assert.equal(ok(await data.decryptString(ref.encryptedMetadata, context)), json);
+  assert.equal(ok(await data.encryptRecord(ref, 'next', compatible)).encryptedMetadata, ref.encryptedMetadata);
+  assert.equal((await data.encryptRecord({ ...ref, id: 'other' }, 'next', compatible)).reason, 'context-mismatch');
+});
+
+test('legacy JSON metadata still accepts an initial byte order mark', async t => {
+  const data = await service(t);
+  const encryptedMetadata = ok(await data.encryptString('\uFEFF{}'));
+  const reader = ok(await data.openFile(file, encryptedMetadata, { allowUnmarked: true }));
+  reader.close();
 });
 
 test('new file metadata is a JSON object captured before authorization', async t => {

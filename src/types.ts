@@ -20,6 +20,8 @@ export interface DataOptions {
   readonly spaceId: number;
   readonly signal?: AbortSignal;
   readonly factor?: (request: FactorRequest, signal: AbortSignal) => Promise<string>;
+  /** Match readers that consume one leading U+FEFF in strings and record bodies. */
+  readonly consumeTextBOM?: boolean;
   /** Set once per host. Readers follow the authenticated file metadata. */
   readonly bindFileParts?: boolean;
 }
