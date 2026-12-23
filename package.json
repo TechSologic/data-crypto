@@ -1,9 +1,9 @@
 {
   "name": "@techsologic/data-crypto",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "license": "AGPL-3.0-only",
-  "description": "Client-side encryption for text, binary objects and immutable file parts",
+  "description": "Browser and worker encryption for text, binary objects, record revisions and multipart files",
   "type": "module",
   "exports": {
     ".": {
@@ -17,13 +17,17 @@
   },
   "files": [
     "dist",
+    "src",
+    "test/examples.ts",
+    "ARCHITECTURE.md",
     "SECURITY.md",
     "FORMAT.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && tsc -p test/tsconfig.json && node --test test/*.test.mjs",
-    "prepack": "npm run build"
+    "prepack": "npm run build",
+    "check:package": "npm run build && node scripts/check-package.mjs"
   },
   "dependencies": {
     "@aws-crypto/raw-aes-keyring-browser": "5.0.2",

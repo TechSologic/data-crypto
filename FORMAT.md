@@ -19,6 +19,12 @@ Text is UTF-8 inside a base64-encoded AWS message. Binary output is the AWS mess
 
 `safeID` and `unolockObjectVersion` are reserved wire fields. A typed read accepts a missing marker only with `allowUnmarked: true`. That option preserves the domain check and never ignores a present marker. A domain-only read rejects a marked message.
 
+### Text and metadata rules
+
+Text reads preserve an initial U+FEFF. With `consumeTextBOM: true`, one leading U+FEFF is consumed on text and record reads. The option changes no stored bytes. Metadata parsing accepts one optional byte order mark before the JSON object. Binary operations never interpret text encodings. Writers reject unpaired surrogates in message text, identifiers and context fields.
+
+Metadata is a JSON object sealed under the object identity. The top-level fields `kek`, `kekv` and `cloudIntegrity` belong to the storage format. Application metadata cannot supply or replace them. A metadata update authenticates the old object, merges application fields at the top level and seals the result with a typed identity. Reading unmarked metadata without changing it leaves it unmarked. Decimal identifiers larger than the safe JavaScript integer range belong in JSON strings.
+
 ## Immutable files
 
 `Cloud` and `Local` share the same encrypted part format. The host supplies the plaintext size, object ID and storage type. Each part is a separate AWS message. Indices start at zero. The part size is 10,485,760 bytes. The last part contains the remaining bytes. A zero-byte file has one part. The manifest contains encrypted JSON metadata and the ordered ciphertext lengths.
