@@ -14,7 +14,7 @@ const [pack] = JSON.parse(execFileSync(process.execPath, [
 ], { encoding: 'utf8' }));
 assert.equal(pack.name, pkg.name);
 assert.equal(pack.version, pkg.version);
-assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './aws']);
+assert.deepEqual(Object.keys(pkg.exports).sort(), ['.', './attachments', './aws', './checksums', './proofs']);
 const files = new Set(pack.files.map(f => f.path));
 const guides = ['README.md', 'ARCHITECTURE.md', 'AUDITOR-GUIDE.md', 'COMPATIBILITY.md',
   'CONTRIBUTING.md', 'DEVELOPER.md', 'FORMAT.md', 'RELEASING.md', 'REVIEW-WORKSHEET.md', 'SECURITY.md'];

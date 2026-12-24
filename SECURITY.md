@@ -94,3 +94,11 @@ Record the affected version and artifact digest, runtime, operation, expected an
 Use synthetic fixtures for reports and tests. Functional tests do not establish an independent security review.
 
 Use the [auditor guide](AUDITOR-GUIDE.md) and a fresh [worksheet](REVIEW-WORKSHEET.md) to retain evidence for the reviewed artifact.
+
+## Integration requirements
+
+The AWS adapter accepts authenticated storage fields directly. Treat them as confidential, validate the selected identity independently, and supply a known size whenever available. Without a size, the service cannot validate the exact final length. An integrity marker still requires matching geometry. An invalid marker, failed factor or authentication failure must end the operation.
+
+Only deliver a sealed file key to a locally authorized recipient. The envelope binds the job, index, geometry, URL digest, sealed header digest, message ID and signer. The receiver must authenticate all frames, check lengths and finish signature verification before publishing content. Route selection and delivery authorization stay with the host.
+
+A cache address or block tag does not establish freshness. Release an encoded per-entry MAC key only to the selected native reader. Guard exported attachment keys and signing material with the same care as the source keys. Keep counter-only reads as the default. The compatibility reader may retry a version 2 packet with its base IV. This option cannot guarantee the same positional binding as counter-only reads.

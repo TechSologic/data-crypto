@@ -28,7 +28,7 @@ The arrows show who calls whom. The host passes ciphertext to storage. The libra
 
 | Boundary | Responsibility | Source |
 | --- | --- | --- |
-| Factory | Import a copy of a key or use an authorized non-extractable handle. | [index.ts](src/index.ts) |
+| Factory | Import a copy of a key or use an authorized non-extractable handle. | [index.ts](src/index.ts) and [keyring.ts](src/keyring.ts) |
 | AWS adapter | Bind a host-owned keyring with its existing context ordering. | [aws.ts](src/aws.ts) |
 | Service | Capture scope options, expose operations and combine cancellation signals. | [service.ts](src/service.ts) |
 | Codec | Invoke the SDK and check the expected encryption context before returning bytes or text. | [codec.ts](src/codec.ts) |
@@ -63,7 +63,7 @@ sequenceDiagram
   D->>D: Release ring reference and close handles
 ```
 
-A byte-array input is copied for import. The caller owns the original bytes. A supplied `CryptoKey` must be non-extractable and usable for both AES-GCM operations. Both paths check the SDK class in the current realm. The factory orders context names by UTF-8 bytes. The adapter preserves the supplied [context ordering](COMPATIBILITY.md#context-ordering). The host remains responsible for the material and authorization of that ring. See [key and data boundaries](SECURITY.md#key-and-data-boundaries).
+A byte-array input is copied for import. The caller owns the original bytes. A supplied `CryptoKey` must be non-extractable and usable for both AES-GCM operations. Both paths check the SDK class in the current realm. The [keyring factory](src/keyring.ts) orders context names by UTF-8 bytes. The adapter preserves the supplied [context ordering](COMPATIBILITY.md#context-ordering). The host remains responsible for the material and authorization of that ring. See [key and data boundaries](SECURITY.md#key-and-data-boundaries).
 
 ## What crosses the boundary
 
@@ -184,3 +184,16 @@ Abort the old scope when replacing a keyring or changing authorization. Recheck 
 | SDK work finishes after cancellation | The result boundary checks lifetime before returning success. | Discard application results that became stale after delivery. |
 
 A file or record reference with its own signal uses `AbortSignal.any` to join that signal with the service lifetime. The host can abort the reference while the provider is still pending, before a reader or writer exists. The provider must observe the signal independently to stop its own work. See [R08](AUDITOR-GUIDE.md#trace-the-decisions).
+
+## Storage and transfer boundaries
+
+| Interface | Package responsibility | Host responsibility |
+| --- | --- | --- |
+| [Keyring adapter](src/aws.ts) | Construct UTF-8 ordered rings, invalidate scoped bindings and isolate request factors. | Select the authorized ring. Revoke the scope on logout or replacement. |
+| [File codec](src/files.ts) | Use the same mask, context, authorization and part checks for sealed metadata and host-owned fields. | Authenticate the fields before opening a stored file. Persist completed fields in the protected metadata envelope. |
+| [Native delivery](src/native.ts) | Authenticate the AWS header, derive a recipient envelope and bind the sealed key to the selected part. | Trust the recipient through a local bridge. Validate job ownership, ranges and response sizes. Authenticate frames and any required signature on the receiver. |
+| [Cache authenticator](src/cache.ts) | Derive opaque addresses and per-entry block tags. | Authorize cache access, handle revocation and enforce file completeness and freshness. |
+| [Attachments](src/attachments.ts) | Validate counters, derive nonces and apply AES-GCM to message parts. | Supply the authorized key, unique attachment identity and correct read policy. |
+| [Signed JSON](src/proofs.ts) | Generate Ed25519 material, serialize, digest, sign and verify. | Select the required protocol profile, trusted signer, purpose, identity, validity window and replay policy. |
+
+Only a host holding an SDK ring can use the extended file adapter. A standard file reader exposes plaintext part reads and close. The extended reader also permits delegation to a native public key. The receiving job needs its own authorization and trusted channel. Delegation authenticates the header before wrapping. It cannot establish integrity of unread content.

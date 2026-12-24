@@ -1,4 +1,5 @@
-import { buildClient, CommitmentPolicy, type RawAesKeyringWebCrypto } from '@aws-crypto/client-browser';
+import type { RawAesKeyringWebCrypto } from '@aws-crypto/raw-aes-keyring-browser';
+import { buildClient, CommitmentPolicy } from '@aws-crypto/client-browser';
 import type { Context, DataOptions } from './types.js';
 import { check, checkText, decode, encode, utf8 } from './internal.js';
 
@@ -46,7 +47,7 @@ export class Codec {
     this.options.signal?.removeEventListener('abort', this.close);
     this.#lifetime.abort();
   };
-  private get ring() {
+  get ring() {
     check(this.#ring, 'closed');
     return this.#ring;
   }

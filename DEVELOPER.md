@@ -177,3 +177,29 @@ The library reserves `kek`, `kekv` and `cloudIntegrity`. Keep application fields
 Per-operation cancellation uses `AbortSignal.any`. Check support in every target realm. An unsupported optional signal returns `unavailable`. A host with a service-wide lifetime still has to propagate cancellation to its own storage operations.
 
 Use the [failure table](SECURITY.md#failure-handling) to decide what to discard. Do not infer that a particular password, key or server was at fault from a generic failure. See [compatibility](COMPATIBILITY.md) before enabling special read settings and [contributor checks](CONTRIBUTING.md) before changing the package.
+
+## Keyring adapters
+
+Use `createKeyring({ name, key })` from `@techsologic/data-crypto/aws` to import a borrowed 32-byte key or a non-extractable AES-256-GCM handle. The caller clears its own bytes. `KeyringScopes` groups bindings by selected space.
+
+Use `install(spaceId, source)` for a dedicated space key. The caller owns the source bytes and clears them after the call. Only the latest pending import can commit. An unsuccessful import leaves the current key active. Calling `remove(spaceId)` or `clear()` also cancels pending installations.
+
+Use `forSpace(spaceId)` when a dedicated key is mandatory. It returns `unavailable` if there is no installed key, including when a default binding was cached. When policy allows a default, pass it as the second argument. The installed key takes priority. Pass a request-specific factor as the third argument and close that service in `finally`.
+
+For a ring managed by the caller, `bind(spaceId, ring, factor)` gives request-specific factors their own service. A borrowed ring cannot displace an installed key. Close that service when the request ends. A call without a factor uses the cached binding. Remove it with `remove(spaceId)` or close the set with `clear()`.
+
+Use `beginStoredFile(ref)` only if the host owns an authenticated metadata envelope. Call `encryptNext` in order, stage the returned parts, check the declared part count, then save `fields` inside that envelope. Close the writer on success or error. The fields contain sensitive storage material. Use `openStoredFile(ref, fields)` with the fields from the same authenticated revision. Omit absent properties. Supplying an empty object explicitly selects a file without a mask. Supply the plaintext size whenever available. Omitting it is restricted to unbound storage without known geometry. The host then owns the length and completion checks.
+
+The extended reader's `sealPart(index, header, delivery)` accepts an authorized P-256 recipient, job identifier, plaintext length, encrypted size and selected URL and range. `hasFileHeader` checks only whether the SDK can parse a header. `importFileRecipient` accepts an uncompressed public point. `fileRevision` pins a job to its file identity, part sizes and revision.
+
+`rewriteLegacyHeader` mutates a fixed-mask message in place. `rewriteLegacyString` returns the rewritten base64 data and mask together. A format adapter with an existing mask must supply it. Omitting the mask creates a fresh one. Always authenticate reconstructed ciphertext before consuming its content.
+
+## Attachments and proofs
+
+`@techsologic/data-crypto/attachments` accepts single-purpose attachment keys. Write version 2 with a fresh key and IV base for each attachment. Retry by resending the saved bytes. Readers default to counter mode. Only a deployment that must read single-IV ciphertext should select `allow-single-iv`. Keep key transfer in the authenticated session.
+
+`@techsologic/data-crypto/proofs` provides `requestProof` for lexically ordered JSON requests and `pointerProof` for recursively sorted JSON records. Each exposes `serialize`, `digest`, `sign` and `verify`. Choose the profile from the protocol before reading a packet. Keep PKCS8 signing material private. `contentDigest` encodes SHA-256 in hex, base64 or base64url. Use `proofNonce` for a fresh 128-bit request nonce.
+
+## Transfer checksums
+
+`@techsologic/data-crypto/checksums` isolates storage transport checksums. Feed each ciphertext part once to `createContentHash().update(bytes)` in upload order and call `digest()` once for a hex SHA-256 value. Call `destroy()` when discarding an incomplete upload. For a complete manifest, `manifestDigest(bytes)` returns the same encoding. Use `contentMD5(bytes)` solely for storage providers that require Content-MD5. Successful checksum verification does not establish authenticity.

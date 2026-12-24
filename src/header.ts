@@ -5,6 +5,12 @@ import type { Codec } from './codec.js';
 type Mask = { readonly kind: 'fixed'; readonly bytes: Uint8Array<ArrayBuffer> }
   | { readonly kind: 'indexed'; readonly key: CryptoKey };
 
+/** File and record writers store independent 48-byte seeds. */
+export function newStorageSeed() {
+  const seed = crypto.getRandomValues(new Uint8Array(48));
+  try { return encode(seed); } finally { seed.fill(0); }
+}
+
 async function signingKey(raw: Uint8Array<ArrayBuffer>) {
   try {
     return await crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-384' }, false, ['sign']);
@@ -106,11 +112,42 @@ export async function transformHeader(message: Uint8Array, mask: Mask, domain: s
     bytes = new Uint8Array(await crypto.subtle.sign('HMAC', mask.key, input));
   } else {
     bytes = mask.bytes;
-    check(bytes.length > 0);
   }
+  try { applyMask(keys, bytes); }
+  finally { if (mask.kind === 'indexed') bytes.fill(0); }
+}
+
+function applyMask(keys: Uint8Array[], bytes: Uint8Array) {
+  check(bytes.length > 0);
+  for (const key of keys) {
+    for (let i = 0; i < key.length; i++) key[i] = key[i]! ^ bytes[i % bytes.length]!;
+  }
+}
+
+/** A record mask belongs to one operation, including when decoding fails. */
+export function transformRecordHeader(value: string, mask: Uint8Array) {
+  let message: Uint8Array | undefined;
   try {
-    for (const key of keys) {
-      for (let i = 0; i < key.length; i++) key[i] = key[i]! ^ bytes[i % bytes.length]!;
-    }
-  } finally { if (mask.kind === 'indexed') bytes.fill(0); }
+    message = decode(value);
+    applyMask(wrappedKeys(message), mask);
+    return encode(message);
+  } finally { mask.fill(0); message?.fill(0); }
+}
+
+/** Fixed-mask storage only. The returned bytes still require SDK authentication. */
+export function rewriteLegacyHeader(message: Uint8Array, kek?: string) {
+  const keys = wrappedKeys(message);
+  const bytes = kek === undefined || kek === '' ? crypto.getRandomValues(new Uint8Array(keys[0]!.length)) : decode(kek);
+  try {
+    applyMask(keys, bytes);
+    return encode(bytes);
+  } finally { bytes.fill(0); }
+}
+
+export function rewriteLegacyString(input: string, kek?: string) {
+  const message = decode(input);
+  try {
+    const key = rewriteLegacyHeader(message, kek);
+    return { data: encode(message), kek: key };
+  } finally { message.fill(0); }
 }

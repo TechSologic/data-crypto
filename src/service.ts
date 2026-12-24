@@ -21,7 +21,8 @@ function operation<T>(scope: AbortSignal, ref: { readonly signal?: AbortSignal }
 }
 
 /** Capture host options once, before either entry point can yield. */
-export function openService(options: DataOptions, getRing: () => Ring | Promise<Ring>): Promise<Result<DataCrypto>> {
+export function openService<T extends object = object>(options: DataOptions, getRing: () => Ring | Promise<Ring>,
+  adapter?: (codec: Codec) => T): Promise<Result<DataCrypto & T>> {
   let scope;
   try { scope = captureOptions(options); }
   catch { return Promise.resolve({ ok: false, reason: 'invalid-data' }); }
@@ -60,6 +61,6 @@ export function openService(options: DataOptions, getRing: () => Ring | Promise<
       openFile: (ref, metadata, read) => operation(codec.signal, ref, signal =>
         openFile(codec, ref, metadata, read?.allowUnmarked === true, signal)),
     };
-    return Object.freeze(data);
+    return Object.freeze(Object.assign(data, adapter?.(codec)));
   });
 }

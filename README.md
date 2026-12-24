@@ -25,7 +25,7 @@ npm install --save-exact @techsologic/data-crypto@next @aws-crypto/client-browse
 From a clean source checkout, [build and verify](#build-and-verify) the package. In the consuming application, install the resulting tarball and the exact AWS browser peer. Adjust the checkout path if necessary.
 
 ```sh
-npm install --save-exact ../data-crypto/.release/techsologic-data-crypto-0.1.0-beta.2.tgz @aws-crypto/client-browser@5.0.2
+npm install --save-exact ../data-crypto/.release/techsologic-data-crypto-0.1.0-beta.3.tgz @aws-crypto/client-browser@5.0.2
 ```
 
 Use ESM in a secure browser context with Web Crypto. Follow the [page and worker setup](DEVELOPER.md#configure-the-browser-build) for the SDK and buffer shim. The package includes these guides, sources, declarations and typed examples. The full tests and fixture provenance live in the source checkout.
@@ -52,7 +52,7 @@ async function sealNote(key: CryptoKey, lifetime: AbortSignal, id: string, text:
 
 Supply a non-extractable AES-256-GCM key with both encrypt and decrypt usages, or 32 bytes owned by the caller. Keep the key name, domain and context stable across reads and writes. Use public identifiers in contexts. They are visible in the encrypted message.
 
-The factory orders context names by UTF-8 bytes so readers in different locales agree. A host that already owns an AWS raw AES keyring can use `bindKeyring(options, ring)` from `@techsologic/data-crypto/aws`. Use the same installed instance of the AWS browser client for both. Binding preserves the ring's ordering. Check [context ordering](COMPATIBILITY.md#context-ordering) before changing the ring used for stored data.
+The [keyring factory](src/keyring.ts) orders context names by UTF-8 bytes so readers in different locales agree. A host that already owns an AWS raw AES keyring can use `bindKeyring(options, ring)` from `@techsologic/data-crypto/aws`. Use the same installed instance of the AWS browser client for both. Binding preserves the ring's ordering. Check [context ordering](COMPATIBILITY.md#context-ordering) before changing the ring used for stored data.
 
 ## Choose an operation
 
@@ -119,3 +119,7 @@ The first test run checks the TypeScript contract, stored samples and runtime be
 Tests use synthetic keys and local providers. Fixed reader samples and their provenance live in `test/fixtures` in the source repository. Keep them unchanged when extending the format. The Node test harness supplies a browser global for the SDK.
 
 Licensed under [AGPL-3.0-only](LICENSE).
+
+## Additional integration points
+
+Use the root service for sealed metadata. For a host that already authenticates and persists storage fields, see [keyring adapters](DEVELOPER.md#keyring-adapters). The [architecture guide](ARCHITECTURE.md#storage-and-transfer-boundaries) describes the native recipient, cache authentication, attachment and signed JSON interfaces. Review their [trust requirements](SECURITY.md#integration-requirements) before enabling them.

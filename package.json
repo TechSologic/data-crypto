@@ -1,6 +1,6 @@
 {
   "name": "@techsologic/data-crypto",
-  "version": "0.1.0-beta.2",
+  "version": "0.1.0-beta.3",
   "license": "AGPL-3.0-only",
   "description": "Browser and worker encryption for text, binary objects, record revisions and multipart files",
   "type": "module",
@@ -12,6 +12,18 @@
     "./aws": {
       "types": "./dist/aws.d.ts",
       "default": "./dist/aws.js"
+    },
+    "./attachments": {
+      "types": "./dist/attachments.d.ts",
+      "default": "./dist/attachments.js"
+    },
+    "./proofs": {
+      "types": "./dist/proofs.d.ts",
+      "default": "./dist/proofs.js"
+    },
+    "./checksums": {
+      "types": "./dist/checksums.d.ts",
+      "default": "./dist/checksums.js"
     }
   },
   "files": [
@@ -37,6 +49,8 @@
   },
   "dependencies": {
     "@aws-crypto/raw-aes-keyring-browser": "5.0.2",
+    "@aws-crypto/serialize": "5.0.2",
+    "@noble/hashes": "2.5.0",
     "@smithy/util-base64": "4.6.2",
     "buffer": "6.0.3"
   },

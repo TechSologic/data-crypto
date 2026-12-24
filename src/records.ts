@@ -2,7 +2,7 @@ import type { Codec } from './codec.js';
 import { metadataContext, snapshot } from './metadata.js';
 import type { Metadata, NewRecordRef, RecordRef, RecordRevision } from './types.js';
 import { check, decode, encode, FailureCode, identifier, utf8 } from './internal.js';
-import { authorize, transformHeader } from './header.js';
+import { authorize, newStorageSeed, transformRecordHeader } from './header.js';
 
 async function record(codec: Codec, ref: RecordRef | NewRecordRef, signal: AbortSignal,
   allowUnmarked: boolean, initial?: Metadata) {
@@ -41,27 +41,16 @@ async function record(codec: Codec, ref: RecordRef | NewRecordRef, signal: Abort
   return { encryptedMetadata, metadata, metadataText: text, unmarked, textContext, metadataContext: context, mask };
 }
 
-async function transform(value: string, mask: Uint8Array<ArrayBuffer>) {
-  try {
-    const message = decode(value);
-    await transformHeader(message, { kind: 'fixed', bytes: mask }, '', 0);
-    return encode(message);
-  } finally { mask.fill(0); }
-}
-
 export async function encryptRecord(codec: Codec, ref: RecordRef | NewRecordRef, text: string,
   signal: AbortSignal, allowUnmarked: boolean, initial?: Metadata): Promise<RecordRevision> {
   const state = await record(codec, ref, signal, allowUnmarked, initial);
   const { metadata } = state;
   const changed = !metadata.kek || metadata.kekv !== 2;
-  if (!metadata.kek) {
-    const seed = crypto.getRandomValues(new Uint8Array(48));
-    try { metadata.kek = encode(seed); } finally { seed.fill(0); }
-  }
+  if (!metadata.kek) metadata.kek = newStorageSeed();
   metadata.kekv = 2;
   const nonce = encode(crypto.getRandomValues(new Uint8Array(32)));
   const value = await codec.seal(text, state.textContext);
-  const ciphertext = 'AF1:' + nonce + ':' + await transform(value, await state.mask(nonce));
+  const ciphertext = 'AF1:' + nonce + ':' + transformRecordHeader(value, await state.mask(nonce));
   let encryptedMetadata = state.encryptedMetadata;
   if (encryptedMetadata === undefined || changed || state.unmarked) {
     const json = changed ? JSON.stringify(metadata) : state.metadataText;
@@ -78,11 +67,11 @@ export async function decryptRecord(codec: Codec, ref: RecordRef, ciphertext: st
     const nonce = ciphertext.slice(4, 48);
     check(ciphertext[48] === ':');
     decode(nonce, 32).fill(0);
-    return open(await transform(ciphertext.slice(49), await mask(nonce)));
+    return open(transformRecordHeader(ciphertext.slice(49), await mask(nonce)));
   }
   // Unprefixed records exist with and without a persisted header rewrite.
   if (!metadata.kek) return open(ciphertext);
-  const rewritten = async () => open(await transform(ciphertext, decode(metadata.kek)));
+  const rewritten = () => open(transformRecordHeader(ciphertext, decode(metadata.kek)));
   const plain = () => open(ciphertext);
   const [first, second] = metadata.kekv === 2 ? [rewritten, plain] : [plain, rewritten];
   try { return await first(); }

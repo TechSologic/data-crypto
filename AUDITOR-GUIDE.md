@@ -39,7 +39,7 @@ Each ID below corresponds to a row in the [worksheet](REVIEW-WORKSHEET.md). Foll
 
 | ID | Decision and source | Observable evidence |
 | --- | --- | --- |
-| R01 | [`createDataCrypto` and `importKey`](src/index.ts) select a byte copy or a non-extractable AES handle. [`bindKeyring`](src/aws.ts) binds one SDK ring. | `data.test.mjs` · `binary object IDs` checks byte ownership and handle interoperability. `scope.test.mjs` exercises the factory and supplied rings. Record the ordering setting and the writer and reader locales. |
+| R01 | [`createDataCrypto`](src/index.ts) delegates key selection to [`createKeyring` and `importKey`](src/keyring.ts). [`bindKeyring`](src/aws.ts) binds one SDK ring. | `data.test.mjs` · `binary object IDs` checks byte ownership and handle interoperability. `scope.test.mjs` exercises the factory and supplied rings. Record the ordering setting and the writer and reader locales. |
 | R02 | [`Codec.openText` and `verify`](src/codec.ts) check the domain, marker and supplied text fields. [`binaryContext`](src/service.ts) supplies the binary identity. | `data.test.mjs` · `typed strings`, `unmarked metadata rejects conflicting authenticated object fields` and `binary object IDs`. Record where the host obtained the expected fields. |
 | R03 | [`snapshot`, `readMetadata` and `updateMetadata`](src/metadata.ts) separate application fields from storage fields. | `operations.test.mjs` · `rename preserves` and `metadata from an unmarked object`. Confirm the same content opens after a rename. |
 | R04 | [`authorize` and `fileMask`](src/header.ts) prepare and limit the provider exchange. [`record`](src/records.ts) supplies the record request. | `data.test.mjs` · `file factors`. `operations.test.mjs` · `create and revise` and `provider failure`. Compare request fields with the [provider contract](DEVELOPER.md#factor-provider). |
@@ -48,7 +48,7 @@ Each ID below corresponds to a row in the [worksheet](REVIEW-WORKSHEET.md). Foll
 | R07 | [`encryptRecord` and `decryptRecord`](src/records.ts) select a revision format, use a fresh write nonce and return matching metadata. | `data.test.mjs` · `record revisions` and `saving an unmarked record`. Check host commit ordering and conflict handling with a selected revision. |
 | R08 | [`openService` and `operation`](src/service.ts), [`run`](src/internal.ts), [`Codec.close`](src/codec.ts) and [`authorize`](src/header.ts) determine which work can still return. | `scope.test.mjs` checks class options and lifetime capture. `factor-lifetime.test.mjs` covers late replies and errors. `operations.test.mjs` covers independent and parent cancellation. |
 | R09 | [`checkText`](src/internal.ts), [`Codec.checkWrite` and `Codec.open`](src/codec.ts) implement Unicode and byte order mark policy. | `scope.test.mjs` checks header fields. `leading-bytes.test.mjs` checks body behavior. Preserve the exact host setting alongside the sample results. |
-| R10 | [`types.ts`](src/types.ts) defines the caller contract. The root and `/aws` exports are packaged independently of the host. | `test/api.ts`, [typed examples](test/examples.ts), `scripts/check-package.mjs` and the installed test run. Compare the installed SDK module identity in each realm. |
+| R10 | [`types.ts`](src/types.ts) defines the caller contract. Inspect the root, `/aws`, `/attachments`, `/proofs` and `/checksums` entry points in the installed package. | `test/api.ts`, `test/adapters.test.mjs`, [typed examples](test/examples.ts), `scripts/check-package.mjs` and the installed test run. Compare the installed SDK module identity in each realm. |
 
 ## Run a focused check
 
@@ -59,7 +59,7 @@ npm run build
 node --test test/operations.test.mjs test/factor-lifetime.test.mjs
 node --test test/leading-bytes.test.mjs test/scope.test.mjs test/unolock.test.mjs
 node --test --test-name-pattern="multipart|record revisions|file factors" test/data.test.mjs
-npm ls @aws-crypto/client-browser @aws-crypto/raw-aes-keyring-browser @smithy/util-base64 buffer
+npm ls @aws-crypto/client-browser @aws-crypto/raw-aes-keyring-browser @aws-crypto/serialize @noble/hashes @smithy/util-base64 buffer
 ```
 
 For locale coverage, repeat the [context ordering checks](COMPATIBILITY.md#context-ordering). For a browser integration, write in one locale and read the same stored bytes in another. Repeat in the opposite direction and include the deployed worker.
