@@ -36,6 +36,7 @@ Start each row as pending. Record an observation or a reason for exclusion. Use 
 | R08 | Scope closure and in-flight work | Pending | |
 | R09 | Unicode and exact bytes | Pending | |
 | R10 | Public types, exports and dependencies | Pending | |
+| R11 | Attachment counter encoding, key handoff and reader policy | Pending | |
 
 ## Integration evidence
 
@@ -51,6 +52,7 @@ A package test cannot fill in the following rows by itself. Identify the deploym
 | Stored samples open after a locale change in the page and worker | | Pending |
 | Other supported readers can open new writes | | Pending |
 | Page and worker use the intended SDK and polyfills | | Pending |
+| Attachment identity, key and IV ownership, zero-based indices and byte-identical retries | | Pending |
 | Native recipient and device transfer, where applicable | | Pending |
 
 ## Findings and decision

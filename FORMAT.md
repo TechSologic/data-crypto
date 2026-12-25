@@ -50,6 +50,14 @@ JSON.stringify([domain.toLowerCase() + '-cloud-part-v1', id, generation, size, c
 
 `bindFileParts: false` omits the positional binding on writes. Readers follow the authenticated metadata regardless of the write setting. They require the expected part length and matching presence or absence of `chunkBinding`.
 
+## Streamed attachment parts
+
+`encryptAttachmentPart` accepts a caller-supplied AES-GCM key and `{ v: 2, iv }`. The `iv` string is standard Base64 for 12 bytes. The caller converts any transport-specific encoding. The library copies the first eight bytes and writes the unsigned 32-bit part index in big-endian order into the final four bytes. Index zero is the first part. The function rejects non-integers and values outside 0 through 4294967295.
+
+The output contains ciphertext followed by the 16-byte authentication tag. An empty part still has a tag. The caller owns the association with the attachment, the authorized key, part count and storage order. Never encrypt different bytes under the same key, IV prefix and index. Resend the saved ciphertext on retry.
+
+`decryptAttachmentPart` defaults to `counter`. This policy requires v2 and authenticates the indexed part. With `allow-single-iv`, a missing version or v1 uses the supplied IV directly. A v2 read under that policy tries the indexed nonce first and can also authenticate with the supplied IV. A successful single-IV read establishes no index binding. Both policies reject other versions.
+
 ## Mutable records
 
 A record revision uses `AF1:<nonce>:<payload>`. The nonce is a fresh base64 32-byte value. The payload is a base64 typed AWS text message with the header transform. Metadata holds `kekv = 2` and the record seed. New seeds are 48 random bytes. The mask is 48 bytes from HKDF-SHA-256 with the returned factor as input, the decoded seed as salt and UTF-8 `<domain>:archive-mask:v1:0` as info.

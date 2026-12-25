@@ -49,6 +49,7 @@ Each ID below corresponds to a row in the [worksheet](REVIEW-WORKSHEET.md). Foll
 | R08 | [`openService` and `operation`](src/service.ts), [`run`](src/internal.ts), [`Codec.close`](src/codec.ts) and [`authorize`](src/header.ts) determine which work can still return. | `scope.test.mjs` checks class options and lifetime capture. `factor-lifetime.test.mjs` covers late replies and errors. `operations.test.mjs` covers independent and parent cancellation. |
 | R09 | [`checkText`](src/internal.ts), [`Codec.checkWrite` and `Codec.open`](src/codec.ts) implement Unicode and byte order mark policy. | `scope.test.mjs` checks header fields. `leading-bytes.test.mjs` checks body behavior. Preserve the exact host setting alongside the sample results. |
 | R10 | [`types.ts`](src/types.ts) defines the caller contract. Inspect the root, `/aws`, `/attachments`, `/proofs` and `/checksums` entry points in the installed package. | `test/api.ts`, `test/adapters.test.mjs`, [typed examples](test/examples.ts), `scripts/check-package.mjs` and the installed test run. Compare the installed SDK module identity in each realm. |
+| R11 | [Attachment parts](src/attachments.ts) accept the caller’s key, IV descriptor and part index. Trace the [counter and reader policy](FORMAT.md#streamed-attachment-parts). | Tests in `test/adapters.test.mjs` cover key handoff, counter bounds, mismatched indices and explicit single-IV reads. Verify how the host associates each key and IV with the attachment. |
 
 ## Run a focused check
 
@@ -56,7 +57,7 @@ Build once from the source checkout. Each command exercises disposable material.
 
 ```sh
 npm run build
-node --test test/operations.test.mjs test/factor-lifetime.test.mjs
+node --test test/adapters.test.mjs test/operations.test.mjs test/factor-lifetime.test.mjs
 node --test test/leading-bytes.test.mjs test/scope.test.mjs test/unolock.test.mjs
 node --test --test-name-pattern="multipart|record revisions|file factors" test/data.test.mjs
 npm ls @aws-crypto/client-browser @aws-crypto/raw-aes-keyring-browser @aws-crypto/serialize @noble/hashes @smithy/util-base64 buffer
